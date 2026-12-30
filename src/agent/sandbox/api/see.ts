@@ -8,13 +8,16 @@
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import { MAX_TOOL_IMAGES } from '../../types'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Vision input domain: see */
-export function installSee(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installSeeModule(ctx: ApiModuleContext): void {
+  const see = ctx.service<NonNullable<SandboxOptions['see']>>('see')
+  const { api, log } = ctx
   // View an image / a PDF page (top-level api): string, object, and array batch forms accepted; images themselves are attached by the host to the next hop (see learn/see)
-  if (opts.see) {
-    const see = opts.see
+  if (see) {
     const normalizeSeeItem = (item: unknown): any => {
       if (typeof item === 'string') {
         const raw = item.trim()
@@ -105,4 +108,9 @@ export function installSee(api: Record<string, unknown>, opts: SandboxOptions, l
       return see(req)
     }, log)
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installSee(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installSeeModule(legacyApiModuleContext(api, opts, log))
 }

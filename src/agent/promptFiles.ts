@@ -11,7 +11,7 @@
  * Only pure types and normalization live here; no prompt content is imported. Runtime assembly
  * is in learn/ai/promptFiles.
  */
-import type { AgentProfileId } from './agentProfile'
+import type { AgentProfileId } from './agentSchema'
 
 export type PromptFileLayer = 'role' | 'work'
 

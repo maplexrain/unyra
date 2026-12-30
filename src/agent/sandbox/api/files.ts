@@ -34,6 +34,8 @@ import { composeImagePdf } from '../../../lib/pdf/imagePdf'
 import { syncGoalFilesManifestForWrite } from '../../../learn/v4/fileOps'
 import { validateFileContent, type FileContentValidation } from '../../../learn/fileContent/validators'
 import type { FileContentSpecId } from '../../../learn/fileContent/specs'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** The v2-era "notes/" shortcut paths were retired in Phase 2 (body goes only through api.node.*) */
@@ -79,7 +81,18 @@ function validateWrittenContent(p: string, content: string, encoding: 'utf8' | '
 }
 
 /** Real filesystem domain: files.read/write/edit/list/stat/mkdir/copy/move/delete (+ files.download in the workspace group) */
-export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installFilesModule(ctx: ApiModuleContext): void {
+  const { api, log } = ctx
+  const pathsCtx = ctx.service<NonNullable<SandboxOptions['paths']>>('paths')
+  const nodes = ctx.service<NonNullable<SandboxOptions['nodes']>>('nodes')
+  const docPath = ctx.service<NonNullable<SandboxOptions['docPath']>>('docPath')
+  const fileSync = ctx.service<NonNullable<SandboxOptions['fileSync']>>('fileSync')
+  const resolveDoc = (raw: string) => {
+    const fn = ctx.service<NonNullable<SandboxOptions['resolveDoc']>>('resolveDoc')
+    if (!fn) return { ok: false as const, message: 'Host did not provide doc resolution this round' }
+    return fn(raw)
+  }
+
   // Base system real filesystem and controlled system process (files.* / process.*) — the process channel is in api/process.ts
 
   /**
@@ -103,7 +116,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     }
     // Relative aliases: @files/… / @goal/… (legacy @workspace/… canonicalizes to @files/…)
     if (p.startsWith('@')) {
-      const paths = opts.paths?.()
+      const paths = pathsCtx?.()
       const rel = resolveAliasUserRel(p, { goalId: paths?.goalId ?? null })
       if (rel) {
         const abs = userAbsPath(rel)
@@ -144,17 +157,17 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       if (noteMatch) {
         const nodeTarget = noteMatch[1]
         const noteName = noteMatch[2]
-        const resolved = opts.resolveDoc(nodeTarget)
-        if (resolved.ok) opts.nodes?.writeDoc(resolved.ref.id, 'note', noteName, content)
+        const resolved = resolveDoc(nodeTarget)
+        if (resolved.ok) nodes?.writeDoc(resolved.ref.id, 'note', noteName, content)
         return
       }
 
       const cleanTarget = relDoc.replace(/\.md$/, '')
-      const resolved = opts.resolveDoc(cleanTarget)
+      const resolved = resolveDoc(cleanTarget)
       if (!resolved.ok) return
       const nodeId = resolved.ref.id
       const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
-      opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
+      nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
     } catch {
       // Tolerant catch, keeping the files.write/edit main channel undisturbed
     }
@@ -168,9 +181,9 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   const resolveSandboxedDocPath = (raw: string): { ok: true; path: string } | { ok: false; error: string } => {
     const trimmed = raw.trim()
     if (!trimmed) {
-      const curDoc = opts.resolveDoc('')
+      const curDoc = resolveDoc('')
       if (curDoc.ok) {
-        const disk = opts.docPath?.(curDoc.ref.id)
+        const disk = docPath?.(curDoc.ref.id)
         if (disk) {
           return { ok: true, path: resolveSandboxedPath(disk) }
         }
@@ -213,9 +226,9 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
    * receipt.
    */
   const attachFileSync = async (res: { ok?: boolean }, p: string) => {
-    if (!res.ok || !opts.fileSync) return res
+    if (!res.ok || !fileSync) return res
     try {
-      const sync = await opts.fileSync(p)
+      const sync = await fileSync(p)
       if (!sync) return res
       /*
        * The receipt must carry the authoritative path itself: a title in the content triggers an
@@ -616,5 +629,10 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     }
     return res
   }, log)
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installFilesModule(legacyApiModuleContext(api, opts, log))
 }
 

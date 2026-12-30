@@ -4,7 +4,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
-import { AlertCircle, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { AlertCircle, UserPlus, Users } from 'lucide-react'
 import type { User, UserProfile } from '../../user/types'
 import { t, useLocale } from '../../i18n'
 import LoginHero from './login/LoginHero'
@@ -125,9 +125,6 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
             <div className="login-gate__head">
               <div className="login-gate__title">
                 <h2 className="login-gate__h">{t('Enter Unyra')}</h2>
-                <p className="login-gate__sub">
-                  {t('Pick an explorer to continue, or start a new journey.')}
-                </p>
               </div>
               <LoginLanguageMenu />
             </div>
@@ -186,13 +183,6 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
                   onBack={() => switchMode('pick')}
                 />
               )}
-            </div>
-
-            <div className="login-privacy">
-              <ShieldCheck size={13} />
-              <span>
-                {t('Local accounts for now: users and data are saved only in this browser and never uploaded.')}
-              </span>
             </div>
           </div>
         </div>

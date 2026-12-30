@@ -18,6 +18,8 @@ const dict: Record<string, string> = {
   'This page crashed': '这个页面崩溃了',
   'Retry': '重试',
   'Open in a tab': '在页签中打开',
+  'Opened in a tab': '已在页签中打开',
+  'This page is open in a tab.': '这个页面已在页签中打开。',
   'Loading…': '加载中…',
   'Closed': '已关闭',
   'Continue': '继续',
@@ -26,12 +28,12 @@ const dict: Record<string, string> = {
   'You control this page — the agent is paused here': '当前由你控制这个页面，智能体在这里暂停',
   'Take control': '取得控制权',
   'Return control': '归还控制权',
-  'Takeover requested — waiting for the current reply to finish': '已请求接管，等当前回复输出完再交接',
+  'Takeover requested — the agent is pausing': '已请求接管，智能体正在暂停',
   'Waiting for you — the agent is parked until you continue': '等你在页面上完成操作，智能体已暂停',
   'This page is closed; only the last screenshot is kept.': '这个页面已关闭，只保留最后一张截图。',
   'The agent is parked; Continue (or sending a message) resumes it.': '智能体已暂停：点继续或直接发消息，它就会接着做。',
   'Take control of this page?': '要取得这个页面的控制权吗？',
-  'The agent is driving this page right now. Taking control pauses it after the current reply finishes; you can return control when you are done.': '这个页面当前由智能体操作。取得控制权后，智能体会在当前回复输出完后暂停；完成后你可以归还控制权。',
+  'The agent is driving this page right now. Taking control pauses the agent after the current step; you can return control when you are done.': '这个页面当前由智能体操作。取得控制权后，智能体会在当前步骤结束后暂停；完成后你可以归还控制权。',
 }
 
 export default dict

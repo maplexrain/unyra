@@ -24,7 +24,7 @@ describe('SponsorButton 赞助按钮与悬浮赞赏浮层', () => {
       root.render(React.createElement(SponsorButton))
     })
 
-    // 1. The button exists and contains the text "赞助"
+    // 1. 顶栏按钮保留「赞助」文字 label 与 title
     const btn = container.querySelector('button') as HTMLButtonElement | null
     expect(btn).toBeTruthy()
     expect(btn?.textContent).toContain('赞助')

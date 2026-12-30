@@ -65,6 +65,7 @@ export function linkMatchesChannel(
   if (!link) return true
   if (!view) return true
   if (link.channel !== view.channel) return false
+  if (link.groupId && view.groupId && link.groupId !== view.groupId) return false
   if (link.goalId && view.goalId && link.goalId !== view.goalId) return false
   if (link.threadId && view.threadId && link.threadId !== view.threadId) return false
   return true

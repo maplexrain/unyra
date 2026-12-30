@@ -1,11 +1,14 @@
 /**
  * Directory convention for external agents: `users/{uid}/agents/{agent-id}/`
- * - `agent.json`: standalone config (name / bio / avatar, etc.)
- * - `prompts/`: this agent's dedicated prompts
+ * - `agent.json`: complete declarative config (identity, base role, model, strategies, API,
+ *   workflows, exclusive prompts, and this agent's prompt-file order/disable lists)
+ * - `prompts/`: this agent's own prompt files (auto-applied, self-contained)
+ * - `skills/`: this agent's own skills
+ * - `mcp.json`: this agent's MCP servers
  * - `assets/`: static resources (avatar, etc.)
  *
- * The directory name is the agent id; this file only builds paths and runs the most basic
- * directory-name safety checks.
+ * The directory name is the agent id; nothing about an external agent is persisted in
+ * setting.yaml. This file only builds paths and runs the most basic directory-name safety checks.
  */
 
 export const AGENTS_DIR = 'agents'

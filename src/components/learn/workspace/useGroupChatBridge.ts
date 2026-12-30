@@ -18,7 +18,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { LearnStore } from '../../../learn/types'
 import { savePendingToTemp } from '../../../learn/agent/tempFiles'
-import { ensureRoleConversation } from '../../../learn/roleWork/roles'
+import { ensureGroupAgentConversation } from '../../../learn/roleWork/roles'
+import { resolveGroupGoalId } from '../../../learn/groupBindings'
 import { buildGroupUserMessage, deliverGroupInbound as deliverGroupEnvelope, runGroupTriage } from '../../../learn/roleWork/groupDelivery'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../../../learn/roleWork/groupTargets'
 import { appendGroupMessage, getGroupChatMessages, getGroupName, groupThreadIdOf, patchGroupMessage, subscribeGroupChat, threadRootIdOf } from '../../../learn/groupChat'
@@ -87,27 +88,34 @@ export interface GroupChatBridge {
 
 export function useGroupChatBridge({
   goalId,
+  groupId: groupIdProp,
   agents,
   getLatest,
   set,
   dispatchWaitMs = GROUP_DISPATCH_ASK_MS,
 }: {
+  /** Bound goal of the current group; legacy callers pass only goalId and use it as the group id */
   goalId: string | null
+  /** Current group chat id (independent groups have no goalId) */
+  groupId?: string | null
   agents: GroupChatAgent[]
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   /** Wait window for the no-@ silent ask; tests may shorten it, production defaults to 3 seconds. */
   dispatchWaitMs?: number
 }): GroupChatBridge {
+  const groupId = groupIdProp ?? goalId
+  const storeNow = getLatest()
+  const groupGoalId = groupId ? (resolveGroupGoalId(storeNow, groupId) ?? goalId ?? undefined) : undefined
   const all = useSyncExternalStore(subscribeGroupChat, getGroupChatMessages, getGroupChatMessages)
   const groupName = useSyncExternalStore(
     subscribeGroupChat,
-    () => (goalId ? getGroupName(goalId) : ''),
+    () => (groupId ? getGroupName(groupId) : ''),
     () => '',
   )
   const messages = useMemo(
-    () => (goalId ? all.filter((m) => m.kind === 'group' && m.goalId === goalId) : []),
-    [all, goalId],
+    () => (groupId ? all.filter((m) => m.kind === 'group' && (m.groupId ?? m.goalId) === groupId) : []),
+    [all, groupId],
   )
   /**
    * Serial dispatch queue for no-@ messages: when two messages go out back to back, finish
@@ -116,9 +124,9 @@ export function useGroupChatBridge({
    */
   const triageQueue = useRef<Promise<void>>(Promise.resolve())
   const [triageFallback, setTriageFallback] = useState<GroupTriageFallback | null>(null)
-  // On goal switch, do not carry over the previous goal's failure popup; the message itself stays in its own group feed.
+  // On group switch, do not carry over the previous group's failure popup; the message itself stays in its own group feed.
   const currentFallback =
-    triageFallback && triageFallback.message.goalId === goalId ? triageFallback : null
+    triageFallback && (triageFallback.message.groupId ?? triageFallback.message.goalId) === groupId ? triageFallback : null
   /**
    * Silent ask 'who to assign to': the no-@ message lands in the group feed first, then asks above
    * the input box for 3 seconds; if the user picks, deliver directly to that one; ignored only then
@@ -143,9 +151,14 @@ export function useGroupChatBridge({
     target: GroupChatAgent,
     activate: boolean,
   ): void => {
-    const targetGoalId = message.goalId
-    if (!targetGoalId) return
-    const ensured = ensureRoleConversation(getLatest(), target.id, targetGoalId)
+    const targetGroupId = message.groupId ?? message.goalId ?? groupId
+    if (!targetGroupId) return
+    const targetGoalId = message.goalId ?? resolveGroupGoalId(getLatest(), targetGroupId) ?? undefined
+    const ensured = ensureGroupAgentConversation(getLatest(), {
+      groupId: targetGroupId,
+      goalId: targetGoalId ?? null,
+      agentId: target.id,
+    })
     if (ensured.store !== getLatest()) set(ensured.store)
     deliverGroupEnvelope({
       message,
@@ -153,7 +166,7 @@ export function useGroupChatBridge({
       role: target.id,
       roleName: target.name,
       activate,
-      goalId: targetGoalId,
+      ...(targetGoalId ? { goalId: targetGoalId } : {}),
     })
   }
 
@@ -187,13 +200,13 @@ export function useGroupChatBridge({
    * to a 'specify taker manually' popup.
    */
   const runTriage = (ask: GroupDispatchAsk): void => {
-    const targetGoalId = ask.message.goalId
+    const targetGroupId = ask.message.groupId ?? ask.message.goalId ?? groupId
     const triageAgents = ask.agents.map((agent) => ({
       id: agent.id,
       name: agent.name,
       duty: agent.duty?.trim() || agent.name,
     }))
-    if (!targetGoalId || !triageAgents.length) return
+    if (!targetGroupId || !triageAgents.length) return
     const messageId = ask.message.id
     setDispatchingIds((prev) => (prev.includes(messageId) ? prev : [...prev, messageId]))
     triageQueue.current = triageQueue.current
@@ -293,9 +306,9 @@ export function useGroupChatBridge({
     const trimmed = text.trim()
     // The group-chat @ delimiter is the space after the name: this trailing space must not be trimmed.
     const body = trimmed && /[ \u3000]$/.test(text) ? trimmed + ' ' : trimmed
-    if ((!body && !hasAttachments) || !goalId) return null
+    if ((!body && !hasAttachments) || !groupId) return null
     const threadRootId = threadId ? threadRootIdOf(threadId) : null
-    if (threadId && (!threadRootId || threadId !== groupThreadIdOf(goalId, threadRootId))) return null
+    if (threadId && (!threadRootId || threadId !== groupThreadIdOf(groupId, threadRootId))) return null
     /*
      * Same discipline as the role side: the `@name` in the body is more trustworthy than the
      * targetIds the caller passes. This way even if the UI / model computes the target wrong,
@@ -337,12 +350,13 @@ export function useGroupChatBridge({
     plan: SendPlan,
     attachments?: ChannelMessage['attachments'],
   ): boolean => {
-    if (!goalId) return false
+    if (!groupId) return false
     const now = Date.now()
     const active = plan.activeId ? agents.find((a) => a.id === plan.activeId) : undefined
     const hasAttach = Boolean(attachments?.images?.length || attachments?.files?.length)
     const message: ChannelMessage = buildGroupUserMessage({
-      goalId,
+      groupId,
+      ...(groupGoalId ? { goalId: groupGoalId } : {}),
       text: plan.body,
       ts: now,
       targets: plan.explicitMentions
@@ -362,7 +376,7 @@ export function useGroupChatBridge({
      * role turn; with the title in place the UI does not flash a placeholder name for a frame.
      * Generated async, with a fallback on failure, non-blocking for send.
      */
-    void maybeAutoNameGoal({ getLatest, set, goalId, text: plan.body })
+    if (groupGoalId) void maybeAutoNameGoal({ getLatest, set, goalId: groupGoalId, text: plan.body })
     // Backfill threadId when a top-level main post gets a comment first (it is still a top-level message, since threadRootId appears only in comments).
     if (plan.threadId && plan.threadRootId) patchGroupMessage(plan.threadRootId, { threadId: plan.threadId })
 
@@ -387,8 +401,8 @@ export function useGroupChatBridge({
   const saveAttachments = async (
     pending: GroupSendAttachments,
   ): Promise<ChannelMessage['attachments'] | undefined> => {
-    if (!goalId) return undefined
-    const saved = await savePendingToTemp(goalId, pending.images ?? [], pending.files ?? [])
+    if (!groupId) return undefined
+    const saved = await savePendingToTemp(groupGoalId ?? groupId, pending.images ?? [], pending.files ?? [])
     /**
      * Transfer failure must not silently degrade into 'an attachment-less message': the user clearly
      * picked an image, but the bubble and role envelope have nothing — it looks like nothing was
@@ -412,7 +426,9 @@ export function useGroupChatBridge({
     pending?: GroupSendAttachments,
   ): boolean | Promise<boolean> => {
     // `/test:donate`: show the sponsorship request immediately; never persist the command, never wake anyone.
-    if (isTipRequestTestCommand(text)) return goalId ? triggerTipRequestNow(goalId) : false
+    if (isTipRequestTestCommand(text)) {
+      return groupId ? triggerTipRequestNow(groupId, Date.now(), groupGoalId ?? null) : false
+    }
     const hasPending = Boolean(pending?.images?.length || pending?.files?.length)
     const plan = buildSendPlan(text, targetIds, threadId, hasPending)
     if (!plan) return false
@@ -443,8 +459,8 @@ export function useGroupChatBridge({
     triageFallback: currentFallback,
     assignTriageFallback,
     dismissTriageFallback,
-    // Give the UI only the current goal's ask: switching away and back does not pop the previous goal's.
-    dispatchAsk: dispatchAsk && dispatchAsk.message.goalId === goalId ? dispatchAsk : null,
+    // Give the UI only the current group's ask: switching away and back does not pop the previous group's.
+    dispatchAsk: dispatchAsk && (dispatchAsk.message.groupId ?? dispatchAsk.message.goalId) === groupId ? dispatchAsk : null,
     dispatchingIds,
     assignDispatch,
     letDispatchAuto,

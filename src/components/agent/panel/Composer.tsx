@@ -16,6 +16,7 @@ import { AskFormCard } from './AskFormCard'
 import { FileChip, ImageThumb } from './Images'
 import MicButton from './MicButton'
 import { PlusMenu } from './PlusMenu'
+import type { SessionMenu } from './sessionMenuTypes'
 import { QueuedMessages } from './QueuedMessages'
 import type { ComposerApi } from './useComposer'
 import { beginVoiceTyping, expandChipTokens, placeCaretEnd, serializeEditable, type VoiceTyping } from '../../../lib/composerDoc'
@@ -44,6 +45,8 @@ export interface ComposerProps {
   onAttach: () => void
   /** "+" menu: compact the current conversation (available when agent is idle) */
   onCompact: () => void
+  /** "+" menu → Conversations submenu: private chat session switcher */
+  sessionMenu?: SessionMenu
   /** agent / work busy, compact entry grayed out */
   compactDisabled?: boolean
   /** Compacting in progress */
@@ -116,6 +119,7 @@ export function Composer(props: ComposerProps) {
     plusButtonClass,
     onAttach,
     onCompact,
+    sessionMenu,
     compactDisabled,
     compacting,
     running,
@@ -447,6 +451,7 @@ export function Composer(props: ComposerProps) {
                 plusButtonClass={plusButtonClass}
                 onAttach={onAttach}
                 onCompact={onCompact}
+                sessionMenu={sessionMenu}
                 compactDisabled={compactDisabled}
                 compacting={compacting}
               />

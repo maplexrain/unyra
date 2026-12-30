@@ -207,6 +207,8 @@ export type TabRef =
  */
 export type AgentTabRef =
   | { kind: 'goal'; goalId: string; conversationId: string | null }
+  /** A conversation opened directly (private view): may be unassociated, goal-bound, or group-bound */
+  | { kind: 'conv'; conversationId: string }
   | { kind: 'work'; conversationId: string; workId: string }
 
 /** Document-area view: source (editable), preview (rendered), and media preview (local files of image / audio / video) */

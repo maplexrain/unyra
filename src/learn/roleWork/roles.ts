@@ -1,11 +1,13 @@
 /**
- * Role session positioning: the `voice` field (default = tutor) decides 'which role this
- * conversation is'.
+ * Agent conversation positioning.
  *
- * After role-work, **one agent's role layer always has exactly one session**: under the same
- * goal, each role reuses the existing session (`Conversation.voice` decides); otherwise a
- * `cv:<role>:<goal>` session is persisted. Independent contexts for multiple works live in
- * Conversation.works, no separate role session is opened.
+ * A conversation belongs to an Agent entity (`voice` / `agentId`) and optionally binds:
+ * - `groupId`: the group chat it serves (unique per agentId + groupId);
+ * - `goalId`: mirrored from the group when that group is bound to a goal.
+ *
+ * Unassociated private chat has neither groupId nor goalId. Private chat may explicitly switch to
+ * any conversation owned by the same Agent, including group conversations; it never auto-selects
+ * a group conversation just because it is the only one.
  */
 import type { Conversation } from '../../agent/types'
 import {
@@ -25,7 +27,7 @@ function normalizeVoice(v: string | undefined): AgentProfileId | null {
 }
 
 const CV_VOICE_RE = /^(?:cv|dv):([a-z]+):/
-/** Deterministic session id segment for external agents: `cv:<agent-id>:<goal-id>` (the agent id may contain Chinese / spaces) */
+/** Deterministic session id segment for external agents: `cv:<agent-id>:<group-or-goal-id>` */
 const CV_EXTERNAL_RE = /^(?:cv|dv):([^:]+):/
 
 function externalAgentIdOfConversationId(id: string | undefined): AgentProfileId | null {
@@ -41,29 +43,152 @@ export function roleOfConversation(conv: Conversation | undefined | null): Agent
   if (conv?.agentId) return conv.agentId as AgentProfileId
   const byField = normalizeVoice(conv?.voice)
   if (byField) return byField
-  /*
-   * Older normalization missed agentId: after an external session restarts, only the
-   * `cv:<external id>:<goal>` id remains. If it matches the current external directory, the
-   * entity is recognized back; otherwise parse by the built-in segment, falling back to tutor.
-   */
   const external = externalAgentIdOfConversationId(conv?.id)
   if (external) return external
   return normalizeVoice(CV_VOICE_RE.exec(conv?.id ?? '')?.[1]) ?? 'tutor'
 }
 
-/** A role's working session id under a goal (deterministic; the session record is persisted only on first-turn startup) */
+/** Legacy helper: a role's deterministic group conversation id (goal-created groups use goal id as group id). */
 export function roleConversationId(goalId: string, role: AgentProfileId): string {
-  return 'cv:' + role + ':' + goalId
+  return groupConversationId(goalId, role)
 }
 
-/** An existing session for a role under a goal (newest update first) */
+/** Deterministic group-bound conversation id for one agent in one group. */
+export function groupConversationId(groupId: string, agentId: AgentProfileId): string {
+  return 'cv:' + agentId + ':' + groupId
+}
+
+function identityFields(agentId: AgentProfileId): Pick<Conversation, 'voice' | 'agentId'> {
+  const external = !(AGENT_VOICES as readonly string[]).includes(agentId)
+  return external
+    ? { voice: 'tutor', agentId: agentId as unknown as string }
+    : { voice: agentId as AgentVoice }
+}
+
+function byRecent(a: Conversation, b: Conversation): number {
+  return (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0)
+}
+
+/** All conversations owned by one Agent, newest first. */
+export function agentConversations(store: LearnStore, agentId: AgentProfileId): Conversation[] {
+  return store.conversations
+    .filter((c) => !isRetiredVoiceConversation(c) && roleOfConversation(c) === agentId)
+    .sort(byRecent)
+}
+
+/** Existing sessions for a role under a goal (newest first). Kept for goal-scoped callers. */
 export function roleConversationsOfGoal(store: LearnStore, goalId: string, role: AgentProfileId): Conversation[] {
   return store.conversations
     .filter((c) => c.goalId === goalId && !isRetiredVoiceConversation(c) && roleOfConversation(c) === role)
-    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    .sort(byRecent)
 }
 
-/** Resolve the role's session: existing newest -> its id; no delegating role -> deterministic id; no tutor -> null */
+/** The unique group conversation for an agent in a group, if present. */
+export function groupConversationForAgent(
+  store: LearnStore,
+  groupId: string,
+  agentId: AgentProfileId,
+): Conversation | undefined {
+  return store.conversations.find(
+    (c) =>
+      !isRetiredVoiceConversation(c) &&
+      roleOfConversation(c) === agentId &&
+      (c.groupId === groupId || (!c.groupId && c.goalId === groupId)),
+  )
+}
+
+/** Unassociated private conversations of one Agent (no group, no goal), newest first. */
+export function privateConversationsOfAgent(store: LearnStore, agentId: AgentProfileId): Conversation[] {
+  return agentConversations(store, agentId).filter((c) => !c.groupId && !c.goalId)
+}
+
+/**
+ * Ensure the group-bound conversation for an agent exists. Called when a group binds an agent.
+ * Existing legacy conversations keyed only by goalId are claimed rather than duplicated.
+ */
+export function ensureGroupAgentConversation(
+  store: LearnStore,
+  input: { groupId: string; goalId?: string | null; agentId: AgentProfileId },
+): { store: LearnStore; conversationId: string; conversation: Conversation; created: boolean } {
+  const { groupId, agentId } = input
+  const goalId = input.goalId ?? undefined
+  const existing = groupConversationForAgent(store, groupId, agentId)
+  if (existing) {
+    const needsPatch =
+      existing.groupId !== groupId ||
+      (existing.goalId ?? undefined) !== goalId ||
+      (existing.agentId === undefined && identityFields(agentId).agentId !== undefined)
+    if (!needsPatch) return { store, conversationId: existing.id, conversation: existing, created: false }
+    const patched: Conversation = {
+      ...existing,
+      groupId,
+      ...(goalId ? { goalId } : { goalId: undefined }),
+      ...identityFields(agentId),
+    }
+    return {
+      store: { ...store, conversations: store.conversations.map((c) => (c.id === patched.id ? patched : c)) },
+      conversationId: patched.id,
+      conversation: patched,
+      created: false,
+    }
+  }
+  const id = groupConversationId(groupId, agentId)
+  const now = Date.now()
+  const conv: Conversation = {
+    id,
+    groupId,
+    ...(goalId ? { goalId } : {}),
+    ...identityFields(agentId),
+    messages: [],
+    createdAt: now,
+    updatedAt: now,
+  }
+  return {
+    store: { ...store, conversations: [...store.conversations, conv] },
+    conversationId: id,
+    conversation: conv,
+    created: true,
+  }
+}
+
+/** Always create a fresh unassociated private conversation for an Agent. */
+export function createPrivateConversation(
+  store: LearnStore,
+  agentId: AgentProfileId,
+  now: number = Date.now(),
+): { store: LearnStore; conversationId: string; conversation: Conversation } {
+  const conv: Conversation = {
+    id: crypto.randomUUID(),
+    ...identityFields(agentId),
+    messages: [],
+    createdAt: now,
+    updatedAt: now,
+  }
+  return {
+    store: { ...store, conversations: [...store.conversations, conv] },
+    conversationId: conv.id,
+    conversation: conv,
+  }
+}
+
+/**
+ * Default private entry for an Agent: latest unassociated private conversation, or a fresh one.
+ * Never auto-selects a group-bound conversation (even when it is the Agent's only conversation).
+ */
+export function ensurePrivateConversation(
+  store: LearnStore,
+  agentId: AgentProfileId,
+): { store: LearnStore; conversationId: string; created: boolean } {
+  const latest = privateConversationsOfAgent(store, agentId)[0]
+  if (latest) return { store, conversationId: latest.id, created: false }
+  const made = createPrivateConversation(store, agentId)
+  return { store: made.store, conversationId: made.conversationId, created: true }
+}
+
+/**
+ * Resolve the role's group session under a goal (legacy entry point): existing newest -> its id;
+ * no delegating role -> deterministic id; no tutor -> null.
+ */
 export function resolveRoleConversation(store: LearnStore, role: AgentProfileId, goalId: string | null | undefined): string | null {
   if (!goalId) return null
   const latest = roleConversationsOfGoal(store, goalId, role)[0]
@@ -73,28 +198,16 @@ export function resolveRoleConversation(store: LearnStore, role: AgentProfileId,
 }
 
 /**
- * Guarantee exactly one session per role under a goal: reuse the newest if one exists (including
- * legacy random ids), otherwise persist the deterministic id. Every 'open / switch to role'
- * entry goes through here; no second session is created.
+ * Guarantee one group conversation per role under a goal/group: reuse the newest if one exists
+ * (including legacy random ids), otherwise persist the deterministic id.
  */
 export function ensureRoleConversation(
   store: LearnStore,
   role: AgentProfileId,
   goalId: string,
+  groupId?: string,
 ): { store: LearnStore; conversationId: string } {
-  const existing = roleConversationsOfGoal(store, goalId, role)[0]
-  if (existing) return { store, conversationId: existing.id }
-  const id = roleConversationId(goalId, role)
-  const now = Date.now()
-  const external = !(AGENT_VOICES as readonly string[]).includes(role)
-  const conv: Conversation = {
-    id,
-    goalId,
-    voice: external ? 'tutor' : (role as AgentVoice),
-    ...(external ? { agentId: role as unknown as string } : {}),
-    messages: [],
-    createdAt: now,
-    updatedAt: now,
-  }
-  return { store: { ...store, conversations: [...store.conversations, conv] }, conversationId: id }
+  const resolvedGroupId = groupId ?? goalId
+  const ensured = ensureGroupAgentConversation(store, { groupId: resolvedGroupId, goalId, agentId: role })
+  return { store: ensured.store, conversationId: ensured.conversationId }
 }

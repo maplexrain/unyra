@@ -23,12 +23,11 @@ import {
   Download,
   PanelLeftClose,
   PanelLeftOpen,
-  Pencil,
   Pin,
   Plus,
   Settings2,
 } from 'lucide-react'
-import { DEFAULT_AGENT_NAME, resetAgentProfile, updateAgentProfile } from '../../../agent/agentProfile'
+import { DEFAULT_AGENT_NAME } from '../../../agent/agentProfile'
 import {
   createExternalAgent,
   deleteExternalAgent,
@@ -36,10 +35,13 @@ import {
   subscribeExternalAgents,
 } from '../../../agent/externalAgentStore'
 import type { LearningGoal } from '../../../learn/types'
+import { purgeExternalAgentData } from '../../../learn/externalAgentCleanup'
 import { t, useLocale } from '../../../i18n'
 import ConfirmDialog from '../../ConfirmDialog'
 import { AgentAvatarGlyph } from './AgentAvatarGlyph'
-import { GroupAvatarStack, type GroupAvatarAgent } from './GroupAvatarStack'
+import type { GroupAvatarAgent } from './GroupAvatarStack'
+import { RosterGroupEntries } from './RosterGroupEntries'
+import type { RosterGroupChat } from './rosterGroupTypes'
 import { AgentContextMenu } from './AgentContextMenu'
 import {
   isPinLocked,
@@ -95,15 +97,14 @@ export interface AgentRosterSidebarProps {
   agentAvatars?: Partial<Record<AgentTeamMode, string>>
   /** Each voice's bio (profile.bio); empty = registry's duty line */
   agentBios?: Partial<Record<AgentTeamMode, string>>
-  /** The extra fixed 'group chat' entry in the roster: group chat has only a conversation list, channel group */
-  groupActive?: boolean
-  groupName?: string
+  /** Global group chats shown alongside the agents; the list stays the same across goal switches */
+  groups?: readonly RosterGroupChat[]
   /** Group avatar card members (first three stacked) */
   groupAgents?: readonly GroupAvatarAgent[]
-  /** Group chat rename; empty string = restore default 'Group Chat' */
-  onRenameGroup?: (name: string) => void
-  groupPreview?: string
-  onOpenGroup?: () => void
+  /** Open one group chat; goal-bound groups also switch the active goal */
+  onOpenGroupChat?: (groupId: string) => void
+  /** Rename one group chat; goal-bound groups rename the bound goal */
+  onRenameGroupChat?: (groupId: string, name: string) => void
   /** External agent deletion done: the upper layer closes its settings state and switches back to the voice if needed */
   onDeletedAgent?: (agentId: AgentTeamMode) => void
 }
@@ -127,12 +128,10 @@ export function AgentRosterSidebar({
   agentNames,
   agentAvatars,
   agentBios,
-  groupActive = false,
-  groupName,
+  groups = [],
   groupAgents,
-  onRenameGroup,
-  groupPreview,
-  onOpenGroup,
+  onOpenGroupChat,
+  onRenameGroupChat,
   onDeletedAgent,
 }: AgentRosterSidebarProps) {
   const locale = useLocale()
@@ -145,18 +144,9 @@ export function AgentRosterSidebar({
   const [createBusy, setCreateBusy] = useState(false)
   /** React state takes another render round to take effect; within the same click / rapid clicks, a ref blocks re-entry first */
   const createBusyRef = useRef(false)
-  const [renamingGroup, setRenamingGroup] = useState(false)
-  const [groupDraft, setGroupDraft] = useState('')
-  const displayGroupName = groupName?.trim() || t('Group')
-  const startRenameGroup = () => {
-    if (!onRenameGroup) return
-    setGroupDraft(groupName?.trim() || '')
-    setRenamingGroup(true)
-  }
-  const commitGroupName = (name: string) => {
-    onRenameGroup?.(name)
-    setRenamingGroup(false)
-  }
+  const anyGroupActive = groups.some((group) => group.active)
+  const activeGroup = groups.find((group) => group.active) ?? null
+  const openGroupById = (groupId: string) => onOpenGroupChat?.(groupId)
 
   /** Right-click empty list area → create new agent: catalog + default profile land together, then go straight into its settings page */
   const createAgent = async (): Promise<void> => {
@@ -170,10 +160,6 @@ export function AgentRosterSidebar({
         onToast?.(t('Failed to create external agent; try again'))
         return
       }
-      updateAgentProfile(created.id, {
-        name: created.name,
-        external: true,
-      })
       onToast?.(t('Created external agent "{0}"', created.name))
       onSelectMode(created.id as unknown as AgentTeamMode)
       onOpenSettings?.(created.id as unknown as AgentTeamMode)
@@ -183,7 +169,7 @@ export function AgentRosterSidebar({
     }
   }
 
-  /** Delete an external agent: clear catalog and profile together, then notify the upper layer to exit its settings state */
+  /** Delete an external agent: the directory is the whole config, then purge its runtime memory/schedules */
   const confirmDeleteAgent = async (): Promise<void> => {
     if (!deleteTarget) return
     const target = deleteTarget
@@ -193,7 +179,7 @@ export function AgentRosterSidebar({
       onToast?.(t('Failed to delete external agent; try again'))
       return
     }
-    resetAgentProfile(target.id as string)
+    purgeExternalAgentData(target.id as string)
     onToast?.(t('Deleted external agent "{0}"', target.name))
     onDeletedAgent?.(target.id)
   }
@@ -377,27 +363,18 @@ export function AgentRosterSidebar({
         <span className="shrink-0 pr-0.5 text-[11px] font-semibold tracking-wide text-ink-soft">
           {t('Agent roster')}
         </span>
-        {onOpenGroup ? (
-          <button
-            type="button"
-            data-agent-group-top="true"
-            aria-pressed={groupActive}
-            title={displayGroupName}
-            onClick={onOpenGroup}
-            className={
-              'flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-[11.5px] transition ' +
-              (groupActive
-                ? 'border-line-strong bg-card text-ink-strong shadow-xs'
-                : 'border-transparent text-ink-soft hover:bg-line/45 hover:text-ink')
-            }
-          >
-            <GroupAvatarStack agents={groupAgents ?? []} size={22} />
-            <span className="font-medium">{displayGroupName}</span>
-          </button>
+        {onOpenGroupChat ? (
+          <RosterGroupEntries
+            variant="top"
+            groups={groups}
+            agents={groupAgents ?? []}
+            onOpenGroup={openGroupById}
+            onRenameGroup={onRenameGroupChat}
+          />
         ) : null}
         <div role="tablist" className="flex shrink-0 items-center gap-1">
           {agents.map((item) => {
-            const active = !groupActive && mode === item.id
+            const active = !anyGroupActive && mode === item.id
             return (
               <button
                 key={item.id}
@@ -471,10 +448,10 @@ export function AgentRosterSidebar({
         {/* Current voice's recent activity: preview and unread count, truncated inline (the info slot under narrow widths) */}
         <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
           <span
-            title={groupActive ? groupPreview : activeAgent.subtitle}
+            title={activeGroup ? activeGroup.preview : activeAgent.subtitle}
             className={
               'min-w-0 truncate text-[11px] ' +
-              (groupActive
+              (activeGroup
                 ? 'font-medium text-ink-strong'
                 : activeAgent.hasAsk
                   ? 'font-medium text-amber-500'
@@ -483,9 +460,9 @@ export function AgentRosterSidebar({
                     : 'text-ink-faint')
             }
           >
-            {groupActive ? groupPreview ?? '' : activeAgent.subtitle}
+            {activeGroup ? activeGroup.preview : activeAgent.subtitle}
           </span>
-          {!groupActive && typeof activeAgent.count === 'number' && activeAgent.count > 0 && (
+          {!activeGroup && typeof activeAgent.count === 'number' && activeAgent.count > 0 && (
             <span className="shrink-0 rounded-full bg-line/65 px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums leading-none text-ink-faint">
               {activeAgent.count}
             </span>
@@ -546,25 +523,16 @@ export function AgentRosterSidebar({
           ) : null}
 
           <div className="flex flex-col items-center gap-1.5" role="tablist" aria-orientation="vertical">
-            {onOpenGroup ? (
-              <button
-                type="button"
-                data-agent-group-collapsed="true"
-                aria-pressed={groupActive}
-                title={displayGroupName}
-                onClick={onOpenGroup}
-                className={
-                  'flex h-10 w-10 items-center justify-center rounded-full border transition ' +
-                  (groupActive
-                    ? 'border-line-strong bg-card text-ink-strong shadow-xs'
-                    : 'border-transparent text-ink-soft hover:bg-line/45 hover:text-ink')
-                }
-              >
-                <GroupAvatarStack agents={groupAgents ?? []} size={30} />
-              </button>
+            {onOpenGroupChat ? (
+              <RosterGroupEntries
+                variant="collapsed"
+                groups={groups}
+                agents={groupAgents ?? []}
+                onOpenGroup={openGroupById}
+              />
             ) : null}
             {agents.map((item) => {
-              const active = !groupActive && mode === item.id
+              const active = !anyGroupActive && mode === item.id
               return (
                 <button
                   key={item.id}
@@ -657,87 +625,15 @@ export function AgentRosterSidebar({
         aria-orientation="vertical"
         className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2 pb-1"
       >
-        {onOpenGroup ? (
-          <div
-            data-agent-group="true"
-            aria-current={groupActive ? 'true' : undefined}
-            role="button"
-            tabIndex={0}
-            onClick={onOpenGroup}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onOpenGroup()
-              }
-            }}
-            className={
-              'group flex w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-2xl border px-2 py-1.5 text-left transition ' +
-              (groupActive
-                ? 'border-line-strong/85 bg-card text-ink-strong shadow-xs'
-                : 'border-transparent text-ink-soft hover:border-line/60 hover:bg-card/55 hover:text-ink')
-            }
-          >
-            <GroupAvatarStack agents={groupAgents ?? []} size={60} />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-1">
-                {renamingGroup ? (
-                  <input
-                    autoFocus
-                    value={groupDraft}
-                    maxLength={40}
-                    aria-label={t('Group chat name')}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => setGroupDraft(e.target.value)}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onBlur={() => commitGroupName(groupDraft)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        commitGroupName(groupDraft)
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault()
-                        commitGroupName(groupName?.trim() || '')
-                      }
-                    }}
-                    className="min-w-0 flex-1 rounded-md border border-seal/40 bg-card px-1.5 py-0.5 text-[13px] font-semibold text-ink-strong outline-none"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onDoubleClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      startRenameGroup()
-                    }}
-                    className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-strong"
-                    title={t('Double-click to rename group chat')}
-                  >
-                    {displayGroupName}
-                  </button>
-                )}
-                {onRenameGroup && !renamingGroup ? (
-                  <button
-                    type="button"
-                    aria-label={t('Rename group chat')}
-                    title={t('Rename group chat')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      startRenameGroup()
-                    }}
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition hover:bg-line/50 hover:text-ink group-hover:opacity-100"
-                  >
-                    <Pencil size={11} />
-                  </button>
-                ) : null}
-              </div>
-              {groupPreview ? (
-                <div className="mt-0.5 truncate text-[11px] text-ink-faint">{groupPreview}</div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+        <RosterGroupEntries
+          variant="side"
+          groups={groups}
+          agents={groupAgents ?? []}
+          onOpenGroup={openGroupById}
+          onRenameGroup={onRenameGroupChat}
+        />
         {agents.map((item) => {
-          const active = !groupActive && mode === item.id
+          const active = !anyGroupActive && mode === item.id
           return (
             <div
               key={item.id}

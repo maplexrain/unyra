@@ -32,7 +32,7 @@ export function WebPageTabsMessageCard({
   agentBusy,
 }: {
   message: ChannelMessage
-  onOpenExternal?: (url: string) => void
+  onOpenExternal?: (url: string, tabId?: string) => void
   agentBusy?: () => boolean
 }) {
   const tabs = message.webTabs ?? []
@@ -165,7 +165,7 @@ export function WebPageTabsMessageCard({
             <button
               type="button"
               data-web-page-open-tab
-              onClick={() => onOpenExternal(active.page.url)}
+              onClick={() => onOpenExternal(active.page.url, active.page.tabId)}
               title={t('Open in a tab')}
               aria-label={t('Open in a tab')}
               className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"

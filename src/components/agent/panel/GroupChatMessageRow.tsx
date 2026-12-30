@@ -63,7 +63,7 @@ export interface GroupChatMessageRowHandlers {
   /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the group channel (target is the role that sent this message) */
   onSuggest?: (m: ChannelMessage, text: string) => void
   /** Open an embedded web page (agent-browser bubble) in the document-area tab */
-  onOpenWebPage?: (url: string) => void
+  onOpenWebPage?: (url: string, tabId?: string) => void
   /** Any agent in this group is mid-turn (a browser takeover request is held until it ends) */
   agentBusy?: () => boolean
 }

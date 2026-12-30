@@ -1,129 +1,28 @@
 /**
- * What this file owns: the **facade for every api callable in the sandbox**. buildApi assembles
- * the host capabilities on SandboxOptions into one api: each capability group's implementation
- * is split by group in the same directory's api/*.ts (learn / web / browser / host / see / ui /
- * files / process / pathList); this file only does three things —
- * 1) create the relay store and register relay.* (the relay instance returns with buildApi,
- *    registration stays in api/relay.ts);
- * 2) call each group's install* in the pre-split order (call order = registration order);
- * 3) the closing node universe: registerV4NodeApi (**flat value channel**: receipt is pure JSON,
- *    no object facade wrapped) and api.help/__help.
- * Every api reads opts only on call, holding no snapshot.
+ * Compatibility facade for assembling the built-in execute API session from the legacy
+ * SandboxOptions contract. Actual assembly lives in sandbox/core/apiBuilder.ts and the business
+ * modules in executeApi/; this file contains no per-group installation list.
  */
-import { MAX_RESULT_CHARS } from './limits'
-import { renderRootHelp } from './apiRegistry'
-import { visibleGroupKeys } from './apiNames'
-import { registerV4NodeApi } from './api/node'
-import { wrapApi, imagesOf } from './wrap'
-import type { SandboxCall, SandboxOptions } from './types'
+import { buildExecuteApi } from './core/apiBuilder'
+import { createDefaultExecuteApiSession } from '../executeApi/session'
 import type { RelayBookVars } from '../../lib/relayStore'
-import { installRelay } from './api/relay'
-import { installLearn } from './api/learn'
-import { installAgent } from './api/agent'
-import { installWeb } from './api/web'
-import { installBrowser } from './api/browser'
-import { installHost } from './api/host'
-import { installSee } from './api/see'
-import { installUi } from './api/ui'
-import { installRoleWork } from './api/roleWork'
-import { installSetting } from './api/setting'
-import { installAgentSchedule } from './api/agentSchedule'
-import { installFiles } from './api/files'
-import { installProcess } from './api/process'
-import { installPathList } from './api/pathList'
-import { installMcp } from './api/mcp'
-import { installClassroom } from './api/classroom'
-import { installDesign } from './api/design'
+import type { SandboxCall, SandboxOptions } from './types'
 
-/** Trim the result to the cap: better to give the model a truncated segment than have it bounced back by 413 */
-export function clip(text: string, limit = MAX_RESULT_CHARS): string {
-  if (text.length <= limit) return text
-  return (
-    text.slice(0, limit) +
-    '\n…(result too long, truncated: ' +
-    text.length +
-    ' chars total, per-call limit ' +
-    limit +
-    '; not persisted — narrow your query or read in chunks)'
-  )
-}
-
-/* ---------- sandbox api ---------- */
+export { clip, imagesOf } from './core/wrap'
 
 interface BuiltApi {
   api: Record<string, unknown>
   relay: RelayBookVars | null
 }
 
-export { imagesOf }
-
 /**
  * Assemble the api available for one orchestration.
- *
- * All addressed by path (see the SandboxOptions note): a resolution failure does not throw, but
- * returns "not found + candidate list" as a normal value — the model reads it and can fix it
- * itself; throwing only yields a stack sentence.
+ * All addressed by path: a resolution failure does not throw, but returns "not found + candidate
+ * list" as a normal value — the model reads it and can fix it itself.
  */
 export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltApi {
-  const api: Record<string, unknown> = {}
-
-  // Each capability group's implementation is split in api/*.ts in this directory; the call order below is the registration order (line-for-line as before the split)
-
-  // 数据中转站（目标级共享）：relay.put / get / update / list / logs / remove / has
-  const relay = installRelay(api, opts, log)
-
-  installAgent(api, opts, log)
-
-  // Learning-orchestration domain: exam / memory / schedule / method / wf / code / compact / delivery
-  installLearn(api, opts, log)
-  // Network domain: fetch / web.fetch / web.search (the batch ≤5 + maxChars sensitive rule is in api/web.ts)
-  installWeb(api, opts, log)
-  // Agent browser tab domain: browser.*
-  installBrowser(api, opts, log)
-  // Host interaction domain: userInfo / wait / ask / tiktok
-  installHost(api, opts, log)
-  // Vision input domain: see
-  installSee(api, opts, log)
-  // Page-feedback domain: ui.* (docRef / nodeRef moved into api/ui.ts with the group)
-  installUi(api, opts, log)
-  // role-work: the role's work.* / chat.*, the work's host.*
-  installRoleWork(api, opts, log)
-  // Setting module center: setting.list / setting.search / setting.set (role + work)
-  installSetting(api, opts, log)
-  // Scheduled starts: agentSchedule.list / create / cancel (role layer ONLY — opts.agentSchedule is not set on work)
-  installAgentSchedule(api, opts, log)
-  // Real filesystem domain: files.* (the path mapping and chat.json hard block sensitive rules are in api/files.ts)
-  installFiles(api, opts, log)
-
-  // Top-level path roster: api.pathlist() (list of app-related paths, common prefix folded to save tokens)
-  installPathList(api, opts, log)
-
-  // Self-describing api.help(): synonymous with api.__help() (rendered by the registry, no second group list copied here).
-  // List only groups **actually open** in this session: groups not mounted or blocked by apiAllow do not appear in the overview.
-  wrapApi(api, 'help', () => {
-    return { ok: true, help: renderRootHelp(visibleGroupKeys(api, opts.apiAllow)) }
-  }, log)
-
-  // Controlled-process domain: process.* (does not go through opts; asks the native bridge directly)
-  installProcess(api, log)
-  // MCP client domain: mcp.* (server config fetched on demand from opts.mcp(); connection reused in the main process)
-  installMcp(api, opts, log)
-  // Classroom domain: schema / verbs / components / animations / register* / check
-  installClassroom(api, opts, log)
-  // Document design domain: component.list / component.get / component.register / component.update / component.delete
-  installDesign(api, opts, log)
-
-  /*
-   * Node universe (api.node): 14 flat value channels (list / search / get / create / createMany /
-   * update / delete / link / unlink / groupAdd / groupRemove / claim / release / help). All land
-   * on learn/v4 operators (see the host in sandbox/api/node and learn/v4/bridge). Placed last: no
-   * dependency on other groups; position only affects call-order logging.
-   */
-  registerV4NodeApi(api, opts.nodes, log)
-
-  // Root help: overview of top-level functions and each group. The real sandbox mounts it again via sandboxRuntime (synchronous, no host round-trip).
-  // Filtered by "actually open" here too, keeping the same criterion.
-  ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp(visibleGroupKeys(api, opts.apiAllow))
-
-  return { api, relay }
+  const built = buildExecuteApi(createDefaultExecuteApiSession(opts), log)
+  const relay = (built.resources.get('relay') as RelayBookVars | null | undefined) ?? null
+  built.dispose()
+  return { api: built.api, relay }
 }

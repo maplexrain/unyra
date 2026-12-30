@@ -211,5 +211,6 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.paths ? { paths: deps.paths } : {}),
     // MCP server config (api.mcp): also a function; only the work-layer sandbox receives the server list
     ...(deps.mcp ? { mcp: deps.mcp } : {}),
+    ...(deps.capabilityContext ? { capabilityContext: deps.capabilityContext } : {}),
   }
 }

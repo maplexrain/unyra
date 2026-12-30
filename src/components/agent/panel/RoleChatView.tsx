@@ -93,7 +93,7 @@ export function RoleChatView({
   /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the current private-chat channel */
   onSuggest?: (text: string) => void
   /** Open an embedded web page (agent-browser bubble) in the document-area tab */
-  onOpenWebPage?: (url: string) => void
+  onOpenWebPage?: (url: string, tabId?: string) => void
   /** All works and live output under the current role conversation: data source for the WorkDock at the message list end */
   work?: WorkInlineSource
   /** WorkDock pause / stop / start / delete */

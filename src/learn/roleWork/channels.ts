@@ -292,6 +292,9 @@ export function outboundEnvelope(input: {
   mention?: ChannelPeer
   /** Delivery ledger (work delivery forwarded to the channel via role) */
   delivery?: ChannelMessage['delivery']
+  /** Owning group chat (groups are independent entities) */
+  groupId?: string
+  /** Bound goal mirrored from the group chat, when it has one */
   goalId?: string
   threadId?: string
   threadRootId?: string
@@ -329,6 +332,7 @@ export function outboundEnvelope(input: {
     ...(input.cc?.length ? { cc: input.cc } : {}),
     ...(input.mention ? { mention: input.mention } : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
+    ...(input.groupId ? { groupId: input.groupId } : {}),
     ...(input.goalId ? { goalId: input.goalId } : {}),
     ...(input.threadId ? { threadId: input.threadId } : {}),
     ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
@@ -360,6 +364,9 @@ export function inboundEnvelope(input: {
   delivery?: ChannelMessage['delivery']
   /** System-generated automatically (auto delivery / anomaly report), not handwritten by role or user */
   auto?: boolean
+  /** Owning group chat (groups are independent entities) */
+  groupId?: string
+  /** Bound goal mirrored from the group chat, when it has one */
   goalId?: string
   threadId?: string
   threadRootId?: string
@@ -391,6 +398,7 @@ export function inboundEnvelope(input: {
     ...(input.mention ? { mention: input.mention } : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.auto ? { auto: true } : {}),
+    ...(input.groupId ? { groupId: input.groupId } : {}),
     ...(input.goalId ? { goalId: input.goalId } : {}),
     ...(input.threadId ? { threadId: input.threadId } : {}),
     ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),

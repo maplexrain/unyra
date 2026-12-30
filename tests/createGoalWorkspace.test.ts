@@ -9,6 +9,8 @@ import { createGoalWorkspace } from '../src/components/learn/workspace/createGoa
 import { allTabs } from '../src/learn/groups'
 import { tabKey } from '../src/learn/tabs'
 import { agentTabKey } from '../src/learn/agentTabs'
+import { roleOfConversation } from '../src/learn/roleWork/roles'
+import { getGroupChat } from '../src/learn/groupChat'
 
 describe('createGoalWorkspace', () => {
   it('空库建目标：目标、会话、Agent 页签、结构页签一起建好并激活', () => {
@@ -23,14 +25,27 @@ describe('createGoalWorkspace', () => {
       id: 'goal-auto-1',
       title: '自动目标',
       question: '自动目标',
+      groupChatId: 'goal-auto-1',
       rootNodeId: null,
     })
     expect(result.store.activeGoalId).toBe('goal-auto-1')
     expect(result.store.activeNodeId).toBeNull()
     expect(result.store.nodes).toEqual({})
-    expect(result.store.conversations).toHaveLength(1)
-    expect(result.store.conversations[0].goalId).toBe('goal-auto-1')
+    // Group-first creation: the three built-in agents are bound and each gets a group conversation.
+    expect(result.store.conversations).toHaveLength(3)
+    expect(result.store.conversations.map((c) => roleOfConversation(c)).sort()).toEqual(['designer', 'examiner', 'tutor'])
+    for (const conv of result.store.conversations) {
+      expect(conv.goalId).toBe('goal-auto-1')
+      expect(conv.groupId).toBe('goal-auto-1')
+    }
+    expect(result.conversation.goalId).toBe('goal-auto-1')
+    expect(roleOfConversation(result.conversation)).toBe('tutor')
     expect(result.store.activeConversationId).toBe(result.conversation.id)
+    expect(getGroupChat('goal-auto-1')).toMatchObject({
+      id: 'goal-auto-1',
+      goalId: 'goal-auto-1',
+      agentIds: ['tutor', 'examiner', 'designer'],
+    })
 
     expect(result.store.agentTabs).toContainEqual({
       kind: 'goal',
@@ -49,7 +64,7 @@ describe('createGoalWorkspace', () => {
     const first = createGoalWorkspace(base, { goalId: 'goal-old', title: '旧目标', now: 1 })
     const second = createGoalWorkspace(first.store, { goalId: 'goal-new', title: '新目标', now: 2 })
     expect(second.store.goals.map((g) => g.id)).toEqual(['goal-new', 'goal-old'])
-    expect(second.store.conversations).toHaveLength(2)
+    expect(second.store.conversations).toHaveLength(6)
     expect(second.store.activeGoalId).toBe('goal-new')
   })
 

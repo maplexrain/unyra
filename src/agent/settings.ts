@@ -1,7 +1,7 @@
 import { readUserSettings, settingsRevision, settingsUid, writeUserSettings } from '../lib/userSettings'
 import { DEFAULT_PERSONA, type Persona } from './persona'
 import { DEFAULT_DOC_FORMAT, type DocFormat } from './docFormat'
-import { migrateTutorStrategies, normalizeAgentStrategies, refreshBuiltinStrategies } from './strategy'
+import { migrateTutorStrategies } from './strategy'
 
 /**
  * The super tutor's own settings (separate from global settings).
@@ -17,10 +17,17 @@ import { migrateTutorStrategies, normalizeAgentStrategies, refreshBuiltinStrateg
  * "follows the user" — same file, same lifecycle; only the module is separate.
  */
 
-import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
-import { AGENT_VOICES, LEGACY_VOICE_ALIAS, RETIRED_AGENT_VOICES, type AgentProfile } from './agentProfile'
+import type { AgentProfile } from './agentProfile'
+import { AGENT_ROLE_IDS } from './agentSchema'
+import { normalizeAgentProfileRecord } from './agentConfig'
+import {
+  externalAgentProfileOf,
+  externalAgentRevision,
+  externalPromptFileSettings,
+  getExternalAgents,
+  subscribeExternalAgents,
+} from './externalAgentStore'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
-import { normalizeWorkflowDefinitions } from './workflow/types'
 
 export interface AgentSettings {
   version?: number
@@ -83,80 +90,17 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       )
     : []
   /**
-   * Agent standalone settings (profiles): built-in roles and external agents share this
-   * table.
-   * Rebuilt field-by-field against a whitelist; a whole entry with a wrong shape is dropped,
-   * shells are not stored; keys accept only safe ids (no path separator).
+   * Agent standalone settings (profiles): built-in roles only. External agents keep their
+   * complete profile inside `agents/{id}/agent.json` (merged into the runtime view after load,
+   * never written back to setting.yaml).
    */
   const profiles: Record<string, AgentProfile> = {}
   if (src.profiles && typeof src.profiles === 'object') {
-    for (const [id, value] of Object.entries(src.profiles)) {
-      if (!id.trim() || /[\\/]/.test(id) || id.startsWith('.')) continue
-      // Retired built-in roles (dispatcher) have no successor: their stored overrides are dropped
-      if (RETIRED_AGENT_VOICES.has(id)) continue
+    for (const id of AGENT_ROLE_IDS) {
+      const value = src.profiles[id]
       if (!value || typeof value !== 'object') continue
-      const rec = value as Partial<AgentProfile>
-      const next: AgentProfile = {}
-      // Identity fields store non-empty values: empty string and missing are synonymous (the display side falls back to default name/avatar), not persisted
-      if (typeof rec.name === 'string' && rec.name.trim()) next.name = rec.name
-      if (typeof rec.avatar === 'string' && rec.avatar.trim()) next.avatar = rec.avatar
-      if (typeof rec.bio === 'string' && rec.bio.trim()) next.bio = rec.bio.trim()
-      if (rec.external === true) next.external = true
-      if (typeof rec.baseRole === 'string') {
-        // The old baseRole of retired voices (researcher / fixer) maps to the successor, not silently dropped to "no base"
-        const base = (AGENT_VOICES as readonly string[]).includes(rec.baseRole)
-          ? (rec.baseRole as (typeof AGENT_VOICES)[number])
-          : LEGACY_VOICE_ALIAS[rec.baseRole]
-        if (base) next.baseRole = base as AgentProfile['baseRole']
-      }
-      // Entity-specific prompts: do not go through the file library; body and layering persist with the profile directly
-      if (Array.isArray(rec.prompts)) {
-        const seenIds = new Set<string>()
-        const prompts: NonNullable<AgentProfile['prompts']> = []
-        for (const item of rec.prompts) {
-          if (!item || typeof item !== 'object') continue
-          const id = typeof item.id === 'string' ? item.id.trim() : ''
-          const content = typeof item.content === 'string' ? item.content : ''
-          if (!id || seenIds.has(id) || !content.trim()) continue
-          seenIds.add(id)
-          prompts.push({
-            id,
-            name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Exclusive prompts',
-            layer: item.layer === 'work' ? 'work' : 'role',
-            content,
-          })
-        }
-        if (prompts.length) next.prompts = prompts
-      }
-      // Workflows hang on the entity directly; there is no more workflowRefs / global workflowRegistry
-      const defs = normalizeWorkflowDefinitions(rec.workflowDefs)
-      if (defs.length) next.workflowDefs = defs
-      // API additions: accept only valid role/work layers and non-empty group names
-      if (Array.isArray(rec.apiAdditions)) {
-        const seen = new Set<string>()
-        const additions: NonNullable<AgentProfile['apiAdditions']> = []
-        for (const item of rec.apiAdditions) {
-          if (!item || typeof item !== 'object') continue
-          const group = typeof item.group === 'string' ? item.group.trim() : ''
-          const layer = item.layer === 'work' ? 'work' : item.layer === 'role' ? 'role' : null
-          if (!layer || !group || group === 'core') continue
-          const key = layer + ':' + group
-          if (seen.has(key)) continue
-          seen.add(key)
-          additions.push({ layer, group })
-        }
-        if (additions.length) next.apiAdditions = additions
-      }
-      if (typeof rec.providerId === 'string' && rec.providerId.trim()) next.providerId = rec.providerId
-      if (typeof rec.model === 'string' && rec.model.trim()) next.model = rec.model
-      if (typeof rec.effort === 'string' && REASONING_EFFORTS.includes(rec.effort as ReasoningEffort)) {
-        next.effort = rec.effort as ReasoningEffort
-      }
-      if (rec.strategies !== undefined) {
-        const strategies = normalizeAgentStrategies(rec.strategies)
-        if (strategies) next.strategies = refreshBuiltinStrategies(strategies)
-      }
-      if (Object.keys(next).length) profiles[id] = next
+      const next = normalizeAgentProfileRecord(value)
+      if (next && Object.keys(next).length) profiles[id] = next
     }
   }
   /**
@@ -186,22 +130,44 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
 
 /* ---------- read / write ---------- */
 
-// Same caching scheme as ai/settings: the key is "user + config version", naturally invalidated on user switch or reload
+// Same caching scheme as ai/settings: the key is "user + config version + external revision",
+// naturally invalidated on user switch, reload or external agent.json changes.
 let cache: { key: string; value: AgentSettings } | null = null
 
-const cacheKey = (): string => `${settingsUid() ?? ''}#${settingsRevision()}`
+const cacheKey = (): string => `${settingsUid() ?? ''}#${settingsRevision()}#${externalAgentRevision()}`
+
+function mergeExternalSettings(base: AgentSettings): AgentSettings {
+  const externalProfiles = getExternalAgents()
+  const externalPromptFiles = externalPromptFileSettings()
+  if (!externalProfiles.length && !externalPromptFiles.order && !externalPromptFiles.disabled) return base
+  const profiles: Record<string, AgentProfile> = { ...(base.profiles ?? {}) }
+  for (const agent of externalProfiles) profiles[agent.id] = externalAgentProfileOf(agent)
+  const order = { ...(base.promptFiles.order ?? {}), ...(externalPromptFiles.order ?? {}) }
+  const disabled = { ...(base.promptFiles.disabled ?? {}), ...(externalPromptFiles.disabled ?? {}) }
+  return {
+    version: 1,
+    profiles,
+    promptFiles: {
+      ...(Object.keys(order).length ? { order } : {}),
+      ...(Object.keys(disabled).length ? { disabled } : {}),
+    },
+  }
+}
 
 export function loadAgentSettings(): AgentSettings {
   const key = cacheKey()
   if (cache && cache.key === key) return cache.value
-  cache = { key, value: normalizeAgentSettings(readUserSettings('agent')) }
+  const base = normalizeAgentSettings(readUserSettings('agent'))
+  cache = { key, value: mergeExternalSettings(base) }
   return cache.value
 }
 
 export function saveAgentSettings(next: AgentSettings): void {
+  // normalizeAgentSettings drops external profiles / prompt-file entries: only built-in
+  // settings are ever written to setting.yaml.
   const value = normalizeAgentSettings(next)
-  cache = { key: cacheKey(), value }
   writeUserSettings('agent', value)
+  cache = null
   for (const listener of [...listeners]) listener()
 }
 
@@ -216,3 +182,10 @@ export function subscribeAgentSettings(listener: () => void): () => void {
     listeners.delete(listener)
   }
 }
+
+// External directory changes (agent.json write / refresh / delete) must repaint every settings
+// subscriber too, because loadAgentSettings merges them into the same snapshot.
+subscribeExternalAgents(() => {
+  cache = null
+  for (const listener of [...listeners]) listener()
+})

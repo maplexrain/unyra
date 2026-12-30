@@ -28,7 +28,7 @@ import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
 import { createWorkEventPublisher, type WorkRunSlot } from './workEventPublisher'
 import { mergeWorks, markWorksUpdate } from '../store/staleGuard'
-import { handoffPendingFor } from '../web/browserControl'
+import { grantPendingControls, handoffPendingFor, userControlFor } from '../web/browserControl'
 import { interactivePendingFor } from '../interactive/runtime'
 
 /** Merge works / channels / group messages created concurrently by tools while a role turn streams stale snapshots. */
@@ -187,8 +187,11 @@ export function useAgentSession(deps: {
           roleName,
           roleConversationId: conversationId,
           goalId: stored?.goalId,
-          // Parked on purpose while a browser handoff waits for the person (see browserControl)
-          pauseRequested: () => handoffPendingFor(conversationId) || interactivePendingFor(conversationId),
+          // Parked on purpose while a browser handoff or a person's takeover waits for the loop to stop
+          pauseRequested: () =>
+            handoffPendingFor(conversationId) ||
+            userControlFor(conversationId, stored?.goalId) ||
+            interactivePendingFor(conversationId),
           getWorks: () => conversationById(getLatest(), conversationId)?.works?.sessions ?? [],
           setWorks: (update) => {
             const cur = conversationById(getLatest(), conversationId)
@@ -326,6 +329,9 @@ export function useAgentSession(deps: {
           },
           onRunEnd: (_workId, runId) => {
             workEventPublisher.finishRun(runId)
+            // A work loop parked for a person's takeover may be the only thing holding the page:
+            // hand the pending request over as soon as this conversation has no work running.
+            if (!workManagersRef.current.get(conversationId)?.hasRunning()) grantPendingControls(conversationId)
           },
         })
         workManagersRef.current.set(conversationId, m)

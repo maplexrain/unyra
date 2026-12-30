@@ -456,6 +456,8 @@ export interface AiqaChatSession {
 export interface LearningGoal {
   id: string
   title: string
+  /** Bidirectional binding to its group chat (mirrors GroupChatRecord.goalId) */
+  groupChatId?: string | null
   /**
    * @deprecated Read-only compatibility field for old data. Goal = workspace, no longer
    * bound to any root node / home document; new goals write null. Business judgment always

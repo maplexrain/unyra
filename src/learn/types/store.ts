@@ -47,6 +47,8 @@ export interface LearnStore {
   favGroups?: string[]
   agentTabs?: AgentTabRef[]
   agentActiveTab?: string | null
+  /** Most recently opened group chat; topology falls back to its goal when present. */
+  lastGroupChatId?: string | null
 }
 
 export type DocScroll = Record<string, number>

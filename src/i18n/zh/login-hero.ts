@@ -14,7 +14,6 @@ export default {
   'Goal-driven': '目标驱动',
   'Knowledge network': '知识网络',
   'Switch language': '切换语言',
-  'Pick an explorer to continue, or start a new journey.': '选择一个探索者继续，或开启新的旅程。',
   'Sign-in method': '登录方式',
   'Enter Unyra': '进入 Unyra',
   'Unyra logo': 'Unyra 标志',

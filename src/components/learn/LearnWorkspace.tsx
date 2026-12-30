@@ -103,7 +103,7 @@ import {
 import { REASONING_LABEL, type ReasoningEffort } from '../../ai/types'
 import { useAgent } from '../../learn/useAgent'
 import { focusWebAddress } from './web/addressFocus'
-import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
+import { getNode, getNodeOfKind, getNoteNodesOfDoc, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
 import { openAttemptRecordInTab } from './workspace/openAttemptRecord'
 import { updateNodeInStore } from '../../learn/v4/storeOps'
 import { findMethod, runMethodEntry } from '../../learn/methods'
@@ -134,7 +134,7 @@ import { useScheduleFlow, useScheduleReminder } from './workspace/useScheduleFlo
 import { useWorkflowStarters } from './workspace/useWorkflowStarters'
 import { examNeedingWork, makeExamDeps, pinnedExamOf } from './workspace/examTools'
 import { hasExamFigures, selfCheckExamFigures } from './workspace/examImageCheck'
-import { goalFocusByGoal } from './workspace/goalFocus'
+import { agentViewFromTab } from './workspace/agentViewFromTab'
 import { useScreenshotTool } from './workspace/useScreenshotTool'
 import { usePluginWorkspaceHost } from './workspace/usePluginWorkspaceHost'
 import { useMemoryActions } from './workspace/useMemoryActions'
@@ -319,41 +319,12 @@ export default function LearnWorkspace({
      * previous goal's role is the worst case. If the goal has none, don't force a fake tab; AgentSlot
      * falls back to the group-chat / goal-select empty state.
      */
-    return goalAgentTabs.find((t) => t.kind === 'goal') ?? null
+    return goalAgentTabs.find((t) => t.kind === 'goal') ?? goalAgentTabs[0] ?? null
   }, [goalAgentTabs, store.agentActiveTab])
   const activeAgentTabId = activeAgentTab ? agentTabKey(activeAgentTab) : null
   /** Panel view from the active tab: goal-level tab → that goal's displayed conversation + landing
    * node; work tab → its owning role conversation and work id (work messages render like the role conversation). */
-  const agentView = useMemo(() => {
-    if (!activeAgentTab) return null
-    if (activeAgentTab.kind === 'work') {
-      const conv = conversationById(store, activeAgentTab.conversationId)
-      return {
-        tab: activeAgentTab,
-        goalId: conv?.goalId ?? null,
-        nodeId: conv ? (goalFocusByGoal.get(conv.goalId) ?? null) : null,
-        conversationId: activeAgentTab.conversationId,
-        workId: activeAgentTab.workId as string | null,
-      }
-    }
-    // The conversation remembered on the tab is gone (deleted conversation): fall back to that goal's current or most recent one
-    const convId =
-      activeAgentTab.conversationId &&
-      conversationById(store, activeAgentTab.conversationId)?.goalId === activeAgentTab.goalId
-        ? activeAgentTab.conversationId
-        : (resolveDisplayedConversation(store, activeAgentTab.goalId) ?? null)
-    const fallbackFocusId =
-      getNodesByGoal(store, activeAgentTab.goalId)[0]?.id ?? null
-    const focusId = goalFocusByGoal.get(activeAgentTab.goalId) ?? fallbackFocusId
-    return {
-      tab: activeAgentTab,
-      goalId: activeAgentTab.goalId,
-      nodeId: focusId || null,
-      conversationId: convId,
-      workId: null as string | null,
-    }
-    // goalFocusByGoal is a module-level slot: reading it doesn't participate in deps (its update always accompanies a store change, so render follows)
-  }, [activeAgentTab, store])
+  const agentView = useMemo(() => agentViewFromTab(store, activeAgentTab), [activeAgentTab, store])
 
   /**
    * Goal id of the active goal-level tab (sub-agent tabs don't participate)
@@ -1399,7 +1370,6 @@ export default function LearnWorkspace({
             onOpenUsage={onOpenUsage}
             onOpenUpdate={onOpenUpdate}
             onOpenNotice={onOpenNotice}
-            onOpenLan={onOpenLan}
             onOpenPluginPage={(pluginId, pageId) => openTab({ kind: 'pluginPage', pluginId, pageId })}
             onToast={onToast}
             /* Toolbox: consolidates screenshot, schedule, and calculator entries */
@@ -1411,6 +1381,7 @@ export default function LearnWorkspace({
                 onCompleteSchedule={completeScheduleItem}
                 onSnoozeSchedule={snoozeScheduleItem}
                 onScreenshot={handleStartScreenshot}
+                onOpenLan={onOpenLan}
                 onToast={onToast}
               />
             }

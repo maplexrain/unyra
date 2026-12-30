@@ -1,8 +1,8 @@
 /**
- * Prompt orchestration: the agent settings page only lists the public prompt file items already
- * added to the current agent, plus the exclusive prompts attached directly to the Agent entity.
- * Public file bodies are viewed / edited in document tabs; exclusive prompts are edited inline in
- * the settings page and are not persisted as files.
+ * Prompt orchestration: the agent settings page lists the shared prompt file items already added to
+ * the current agent, plus the exclusive prompts attached directly to the Agent entity. Clicking a
+ * file row expands its body inline in place (no document tab); exclusive prompts are edited inline
+ * in the settings page and are not persisted as files.
  *
  * - role / work two layers to switch; each layer has its own file order and enablement;
  * - built-in files are read-only and always stay in this layer; order can be adjusted, they can be
@@ -11,18 +11,21 @@
  *   explicit 'add from public prompts' addition to the current layer;
  * - new files are public only; exclusive prompts attach to the Agent entity and can be created /
  *   edited / deleted anytime;
- * - opening an external file goes through a normal local tab; it takes effect next round after save.
+ * - clicking a file row expands its body inline; creating a new shared file still opens it for editing.
  */
 import { useState, useSyncExternalStore, type KeyboardEvent } from 'react'
-import { ArrowDown, ArrowUp, FilePlus2, FileText, FolderOpen, Lock, Plus, Trash2, X, Eye, EyeOff } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, FilePlus2, FileText, FolderOpen, Lock, Plus, Trash2, X, Eye, EyeOff } from 'lucide-react'
 import type { AgentProfileId, AgentPrompt } from '../../../agent/agentProfile'
+import { isBuiltinAgentId } from '../../../agent/agentSchema'
 import { type PromptFileLayer, type PromptFileSettings } from '../../../agent/promptFiles'
 import {
+  copySharedPromptToAgent,
   createPromptFile,
   deletePromptFile,
   getExternalPromptFiles,
   subscribePromptFiles,
   type PromptFileScope,
+  type StoredPromptFile,
 } from '../../../agent/promptFileStore'
 import { buildPromptFileSystem, listPromptFiles, type PromptFileItem } from '../../../learn/ai/promptFiles'
 import { t } from '../../../i18n'
@@ -59,8 +62,9 @@ function withDisabled(
   }
 }
 
-function scopeBadge(scope: PromptFileScope | undefined): string {
-  return scope === 'agent' ? t('Legacy exclusive') : t('Shared')
+function scopeBadge(scope: PromptFileScope | undefined, ownExternal = false): string {
+  if (scope === 'agent') return ownExternal ? t('This agent') : t('Legacy exclusive')
+  return t('Shared')
 }
 
 export function PromptFilesView({
@@ -83,6 +87,7 @@ export function PromptFilesView({
   onAgentPromptsChange?: (next: AgentPrompt[]) => void
 }) {
   const [layer, setLayer] = useState<PromptFileLayer>('role')
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [picking, setPicking] = useState(false)
   const [draftName, setDraftName] = useState('')
@@ -90,6 +95,7 @@ export function PromptFilesView({
   const [error, setError] = useState('')
   // prompts/ is held by the store; the list refreshes after a file is saved / deleted / renamed externally.
   const external = useSyncExternalStore(subscribePromptFiles, getExternalPromptFiles, getExternalPromptFiles)
+  const externalAgent = !isBuiltinAgentId(agentId)
 
   const allFiles = listPromptFiles(agentId, layer, settings, agentPrompts, builtinAgent)
   // Exclusive prompts are edited in a separate block, not mixed into the file order table.
@@ -98,7 +104,15 @@ export function PromptFilesView({
   const selectedIds = new Set(files.map((file) => file.id))
   const preview = buildPromptFileSystem(agentId, layer, settings, agentPrompts, builtinAgent)
   const available = external.filter(
-    (file) => file.scope === 'common' && !selectedIds.has(file.id),
+    (file) =>
+      file.scope === 'common' &&
+      !selectedIds.has(file.id) &&
+      !files.some(
+        (row) =>
+          row.scope === 'agent' &&
+          row.agentId === agentId &&
+          row.fileName?.toLowerCase() === file.fileName.toLowerCase(),
+      ),
   )
 
   const commitOrder = (next: PromptFileItem[]) => {
@@ -130,13 +144,56 @@ export function PromptFilesView({
     setPicking(false)
   }
 
+  const itemFromStored = (stored: StoredPromptFile): PromptFileItem => ({
+    id: stored.id,
+    name: stored.name,
+    layer,
+    builtin: false,
+    fileName: stored.fileName,
+    relPath: stored.relPath,
+    scope: stored.scope,
+    ...(stored.agentId ? { agentId: stored.agentId } : {}),
+    order: files.length + 1,
+    enabled: true,
+    content: stored.content,
+  })
+
+  /** Built-in agents reference shared files in place; external agents copy them into their own directory. */
+  const addSharedPrompt = async (stored: StoredPromptFile) => {
+    if (!externalAgent) {
+      addFile(itemFromStored(stored))
+      return
+    }
+    if (busy) return
+    setBusy(true)
+    setError('')
+    const copied = await copySharedPromptToAgent(stored.fileName, agentId)
+    setBusy(false)
+    if (!copied) {
+      setError(t('Failed to add shared prompt; try again'))
+      return
+    }
+    const item = itemFromStored(copied)
+    commitOrder([...files.filter((row) => row.id !== item.id), item])
+    setPicking(false)
+  }
+
   const removeSelected = (file: PromptFileItem) => {
     commitOrder(files.filter((row) => row.id !== file.id))
+    if (expandedId === file.id) setExpandedId(null)
   }
 
   const removeFile = async (file: PromptFileItem) => {
     if (!file.relPath) return
     await deletePromptFile({ relPath: file.relPath })
+    if (externalAgent && file.scope === 'agent' && file.agentId === agentId) {
+      // An external agent's own files are auto-discovered; drop deleted file references from
+      // order/disabled so agent.json stays clean.
+      const strip = (list: string[] | undefined) => (list ?? []).filter((id) => id !== file.id)
+      const withOrder = withLayerOrder(settings, agentId, layer, strip(settings.order?.[agentId]?.[layer]))
+      onChange(withDisabled(withOrder, agentId, layer, strip(settings.disabled?.[agentId]?.[layer])))
+    }
+    if (expandedId === file.id) setExpandedId(null)
   }
 
   const createFile = async () => {
@@ -144,29 +201,17 @@ export function PromptFilesView({
     if (!name || busy) return
     setBusy(true)
     setError('')
-    const created = await createPromptFile(name, { scope: 'common' })
+    const created = await createPromptFile(name, externalAgent ? { scope: 'agent', agentId } : { scope: 'common' })
     setBusy(false)
     if (!created) {
-      setError(t('Failed to create shared prompt; try again'))
+      setError(t(externalAgent ? 'Failed to create prompt; try again' : 'Failed to create shared prompt; try again'))
       return
     }
     setDraftName('')
     setCreating(false)
-    const item: PromptFileItem = {
-      id: created.id,
-      name: created.name,
-      layer,
-      builtin: false,
-      fileName: created.fileName,
-      relPath: created.relPath,
-      scope: created.scope,
-      ...(created.agentId ? { agentId: created.agentId } : {}),
-      order: files.length + 1,
-      enabled: true,
-      content: created.content,
-    }
-    // Only persists and opens the file; to inject into the current agent it still must be explicitly selected in 'add from public prompts'.
-    onOpenFile?.(item)
+    // Built-in agents' new shared file must still be explicitly added; an external agent's own
+    // file is auto-appended, but opening it immediately keeps the create-and-edit flow intact.
+    onOpenFile?.(itemFromStored(created))
   }
 
   const createWithKeyboard = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -181,7 +226,10 @@ export function PromptFilesView({
           <button
             key={item}
             type="button"
-            onClick={() => setLayer(item)}
+            onClick={() => {
+              setLayer(item)
+              setExpandedId(null)
+            }}
             className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition ${
               layer === item
                 ? 'bg-ink-strong text-paper'
@@ -213,7 +261,7 @@ export function PromptFilesView({
           className="inline-flex items-center gap-1 rounded-md border border-line/70 px-2 py-1 text-[12px] text-ink-soft hover:bg-line/35"
         >
           <FilePlus2 size={13} />
-          {t('New shared prompt')}
+          {externalAgent ? t('New prompt') : t('New shared prompt')}
         </button>
       </div>
 
@@ -240,21 +288,9 @@ export function PromptFilesView({
                 <li key={file.id}>
                   <button
                     type="button"
-                    onClick={() =>
-                      addFile({
-                        id: file.id,
-                        name: file.name,
-                        layer,
-                        builtin: false,
-                        fileName: file.fileName,
-                        relPath: file.relPath,
-                        scope: file.scope,
-                        order: files.length + 1,
-                        enabled: true,
-                        content: file.content,
-                      })
-                    }
-                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition hover:bg-line/30"
+                    disabled={busy}
+                    onClick={() => void addSharedPrompt(file)}
+                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left transition hover:bg-line/30 disabled:opacity-40"
                   >
                     <FileText size={12} className="shrink-0 text-ink-faint" />
                     <span className="min-w-0 flex-1 truncate text-[12px] text-ink-strong">{file.name}</span>
@@ -272,7 +308,9 @@ export function PromptFilesView({
 
       {creating && (
         <div className="flex flex-col gap-2 rounded-lg border border-line/70 bg-paper-deep/30 p-2.5">
-          <span className="text-[11px] font-semibold text-ink-soft">{t('New shared prompt')}</span>
+          <span className="text-[11px] font-semibold text-ink-soft">
+            {externalAgent ? t('New prompt') : t('New shared prompt')}
+          </span>
           <input
             autoFocus
             value={draftName}
@@ -303,116 +341,146 @@ export function PromptFilesView({
       )}
 
       <div className="flex items-center gap-2">
-        <span className="text-[11.5px] font-semibold text-ink-strong">{t('Shared prompt files')}</span>
+        <span className="text-[11.5px] font-semibold text-ink-strong">
+          {externalAgent ? t('Prompt files') : t('Shared prompt files')}
+        </span>
         <span className="text-[10.5px] text-ink-faint">{t('Injected into this layer in order')}</span>
       </div>
       <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 bg-paper-deep/30">
-        {files.map((file, idx) => (
-          <li
-            key={file.id}
-            role="button"
-            tabIndex={0}
-            onClick={() => onOpenFile?.(file)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onOpenFile?.(file)
-              }
-            }}
-            className="group flex cursor-pointer items-center gap-1.5 px-2.5 py-2 transition hover:bg-line/25"
-          >
-            <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-ink-faint">
-              {idx + 1}
-            </span>
-            {file.builtin ? (
-              <Lock size={12} className="shrink-0 text-ink-faint" />
-            ) : (
-              <FileText size={12} className="shrink-0 text-ink-faint" />
-            )}
-            <span
-              className={`min-w-0 flex-1 truncate text-[12px] font-medium ${
-                file.enabled ? 'text-ink-strong' : 'text-ink-faint line-through'
-              }`}
-            >
-              {file.builtin ? t(file.name) : file.name}
-            </span>
-            <span className="inline-flex shrink-0 items-center rounded bg-line/55 px-1.5 py-px text-[10px] text-ink-faint">
-              {file.pinned ? t('Base · pinned') : file.builtin ? t('Built-in') : scopeBadge(file.scope)}
-            </span>
-            <span
-              data-prompt-file-words
-              className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint"
-              title={t('Word count of this prompt')}
-            >
-              {t('{0} words', countPromptWords(file.content))}
-            </span>
-            {!file.pinned && (
-              <>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    move(file.id, -1)
-                  }}
-                  disabled={idx === 0}
-                  className="rounded p-0.5 text-ink-faint hover:bg-line/40 disabled:opacity-25"
-                  title={t('Move up')}
-                >
-                  <ArrowUp size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    move(file.id, 1)
-                  }}
-                  disabled={idx === files.length - 1}
-                  className="rounded p-0.5 text-ink-faint hover:bg-line/40 disabled:opacity-25"
-                  title={t('Move down')}
-                >
-                  <ArrowDown size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggle(file.id)
-                  }}
-                  className={`rounded p-0.5 hover:bg-line/40 ${file.enabled ? 'text-ink-soft' : 'text-ink-faint'}`}
-                  title={file.enabled ? t('Disable') : t('Enable')}
-                >
-                  {file.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
-                </button>
-              </>
-            )}
-            {!file.builtin && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  removeSelected(file)
+        {files.map((file, idx) => {
+          const expanded = expandedId === file.id
+          return (
+            <li key={file.id} className="flex flex-col">
+              <div
+                role="button"
+                tabIndex={0}
+                data-prompt-file-row
+                aria-expanded={expanded}
+                aria-label={t('View prompt')}
+                title={expanded ? t('Collapse') : t('Expand')}
+                onClick={() => setExpandedId((cur) => (cur === file.id ? null : file.id))}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setExpandedId((cur) => (cur === file.id ? null : file.id))
+                  }
                 }}
-                className="rounded p-0.5 text-ink-faint hover:bg-line/40"
-                title={t('Remove from current prompts')}
+                className="group flex cursor-pointer items-center gap-1.5 px-2.5 py-2 transition hover:bg-line/25"
               >
-                <X size={13} />
-              </button>
-            )}
-            {!file.builtin && file.relPath && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void removeFile(file)
-                }}
-                className="rounded p-0.5 text-ink-faint hover:bg-rose-500/10 hover:text-rose-500"
-                title={t('Delete file')}
-              >
-                <Trash2 size={13} />
-              </button>
-            )}
-          </li>
-        ))}
+                <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-ink-faint">
+                  {idx + 1}
+                </span>
+                {file.builtin ? (
+                  <Lock size={12} className="shrink-0 text-ink-faint" />
+                ) : (
+                  <FileText size={12} className="shrink-0 text-ink-faint" />
+                )}
+                <span
+                  className={`min-w-0 flex-1 truncate text-[12px] font-medium ${
+                    file.enabled ? 'text-ink-strong' : 'text-ink-faint line-through'
+                  }`}
+                >
+                  {file.builtin ? t(file.name) : file.name}
+                </span>
+                <span className="inline-flex shrink-0 items-center rounded bg-line/55 px-1.5 py-px text-[10px] text-ink-faint">
+                  {file.pinned
+                    ? t('Base · pinned')
+                    : file.builtin
+                      ? t('Built-in')
+                      : scopeBadge(file.scope, externalAgent && file.scope === 'agent' && file.agentId === agentId)}
+                </span>
+                <span
+                  data-prompt-file-words
+                  className="shrink-0 whitespace-nowrap text-[10.5px] tabular-nums text-ink-faint"
+                  title={t('Word count of this prompt')}
+                >
+                  {t('{0} words', countPromptWords(file.content))}
+                </span>
+                {!file.pinned && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        move(file.id, -1)
+                      }}
+                      disabled={idx === 0}
+                      className="rounded p-0.5 text-ink-faint hover:bg-line/40 disabled:opacity-25"
+                      title={t('Move up')}
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        move(file.id, 1)
+                      }}
+                      disabled={idx === files.length - 1}
+                      className="rounded p-0.5 text-ink-faint hover:bg-line/40 disabled:opacity-25"
+                      title={t('Move down')}
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        toggle(file.id)
+                      }}
+                      className={`rounded p-0.5 hover:bg-line/40 ${file.enabled ? 'text-ink-soft' : 'text-ink-faint'}`}
+                      title={file.enabled ? t('Disable') : t('Enable')}
+                    >
+                      {file.enabled ? <Eye size={13} /> : <EyeOff size={13} />}
+                    </button>
+                  </>
+                )}
+                {!file.builtin &&
+                  !(externalAgent && file.scope === 'agent' && file.agentId === agentId) && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeSelected(file)
+                    }}
+                    className="rounded p-0.5 text-ink-faint hover:bg-line/40"
+                    title={t('Remove from current prompts')}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+                {!file.builtin && file.relPath && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void removeFile(file)
+                    }}
+                    className="rounded p-0.5 text-ink-faint hover:bg-rose-500/10 hover:text-rose-500"
+                    title={t('Delete file')}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+                <ChevronDown
+                  size={13}
+                  className={`shrink-0 text-ink-faint transition-transform ${expanded ? 'rotate-180' : ''}`}
+                />
+              </div>
+              {expanded && (
+                <div
+                  data-prompt-file-content
+                  className="border-t border-line/40 bg-paper/50 px-2.5 pb-2.5 pt-2"
+                >
+                  <pre className="max-h-[320px] overflow-auto whitespace-pre-wrap break-words rounded-md bg-paper px-3 py-2 font-mono text-[11px] leading-relaxed text-ink-soft">
+                    {file.content?.trim() ? file.content : t('This prompt is empty.')}
+                  </pre>
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
 
       {/* Below the list: the whole prompt actually assembled at runtime — order, enabled state and blank lines match the next injection. */}

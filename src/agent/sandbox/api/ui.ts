@@ -10,21 +10,35 @@
 import { needleForDoc } from '../../../lib/docDom'
 import { asIndex, asRecord, asText, type DocRef, type NodeRef } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Page-feedback domain: ui.toast / ui.point / ui.scroll / ui.screenshot / ui.superdoc */
-export function installUi(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installUiModule(ctx: ApiModuleContext): void {
+  const { api, log } = ctx
+  const ui = ctx.service<NonNullable<SandboxOptions['ui']>>('ui')
+  const nodes = ctx.service<NonNullable<SandboxOptions['nodes']>>('nodes')
+  const resolveDoc = (path: string) => {
+    const fn = ctx.service<NonNullable<SandboxOptions['resolveDoc']>>('resolveDoc')
+    if (!fn) return { ok: false as const, message: 'Host did not provide doc resolution this round' }
+    return fn(path)
+  }
+  const resolveNode = (path: string) => {
+    const fn = ctx.service<NonNullable<SandboxOptions['resolveNode']>>('resolveNode')
+    if (!fn) return { ok: false as const, message: 'Host did not provide node resolution this round' }
+    return fn(path)
+  }
   const docRef = (path: unknown): { ref: DocRef } | { error: string } => {
-    const r = opts.resolveDoc(asText(path))
+    const r = resolveDoc(asText(path))
     return r.ok ? { ref: r.ref } : { error: r.message }
   }
   const nodeRef = (path: unknown): { ref: NodeRef } | { error: string } => {
-    const r = opts.resolveNode(asText(path))
+    const r = resolveNode(asText(path))
     return r.ok ? { ref: r.ref } : { error: r.message }
   }
 
-  if (opts.ui) {
-    const ui = opts.ui
+  if (ui) {
     if (ui.toast) {
       const toast = ui.toast
       wrapApi(api, 'ui.toast', (args) => {
@@ -47,7 +61,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         const r = docRef(path)
         if ('error' in r) return { error: r.error }
         const ref = r.ref
-        const content = opts.nodes?.readDoc(ref.id, ref.kind, ref.note) ?? ''
+        const content = nodes?.readDoc(ref.id, ref.kind, ref.note) ?? ''
         // Line number → locating text + ratio fallback: this rule set is shared with the node jump syntax (unyra:nodes/…#L12),
         // see needleForDoc in lib/docDom
         const byLine = needleForDoc(content, { line: asIndex(obj.line) })
@@ -113,8 +127,8 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         // **Single-argument direct open**: path gives the super-document node's own uuid (no name) — resolve host and name,
         // saving the caller from reverse-piecing together "host uuid + name at creation". Detached state (no bound host) is reported honestly.
         if (!name) {
-          if (!opts.nodes) return { error: 'No node capability in this round (host did not inject the node channel)' }
-          const node = opts.nodes.getNode(r.ref.id)
+          if (!nodes) return { error: 'No node capability in this round (host did not inject the node channel)' }
+          const node = nodes.getNode(r.ref.id)
           const isSuperFile =
             node?.kind === 'file' &&
             (node.data as { viewer?: string } | undefined)?.viewer === 'superdoc'
@@ -140,7 +154,12 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         }
       }, log)
     }
-    // ui.dom is not registered here: callback functions cannot cross the Worker boundary; the Worker side special-cases it as
-    // "build the session first, then operate one by one" (see sandboxRuntime and createExecuteTool's callApi)
+    // ui.dom is handled by createUiDomInterceptor (api/uiDom.ts): callback functions cannot cross the Worker boundary;
+    // the Worker side uses the session/op two-step protocol, and the kernel forwards those calls to our interceptor.
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installUi(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installUiModule(legacyApiModuleContext(api, opts, log))
 }

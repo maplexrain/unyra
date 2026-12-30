@@ -154,6 +154,7 @@ function normalizeStamp(raw: unknown): ChannelStamp | undefined {
     to: r.to as ChannelStamp['to'],
     ts: typeof r.ts === 'number' ? r.ts : Date.now(),
     envelopeId: r.envelopeId,
+    ...(typeof r.groupId === 'string' && r.groupId ? { groupId: r.groupId } : {}),
     ...(typeof r.goalId === 'string' && r.goalId ? { goalId: r.goalId } : {}),
   }
 }
@@ -233,9 +234,15 @@ export function normalizeConversation(
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const rawGoalId = typeof r.goalId === 'string' ? r.goalId : ''
+  const rawGroupId = typeof r.groupId === 'string' ? r.groupId : ''
   const nodeId = typeof r.nodeId === 'string' ? r.nodeId : ''
-  const goalId = rawGoalId || (nodeId ? goalOfNode(nodeId) : '')
-  if (!goalId || !goalIds.has(goalId)) return null
+  const inferredGoalId = rawGoalId || (nodeId ? goalOfNode(nodeId) : '')
+  const goalValid = !!inferredGoalId && goalIds.has(inferredGoalId)
+  const groupId = rawGroupId || undefined
+  // Unassociated private conversations carry neither goalId nor groupId and stay valid.
+  // A legacy conversation pointing at a deleted goal (without a group binding) is dropped as before.
+  if (!goalValid && !groupId && inferredGoalId) return null
+  const goalId = goalValid ? inferredGoalId : undefined
   // A retired role's session (e.g. the removed dispatcher) has no successor to show it: drop it on
   // load instead of letting the tutor fallback claim it as one of its own conversations.
   if (isRetiredVoiceConversation({ voice: typeof r.voice === 'string' ? r.voice : '', id: typeof r.id === 'string' ? r.id : '' })) {
@@ -357,7 +364,8 @@ export function normalizeConversation(
   const strategyDigests = normalizeStrategyDigests(r.strategyDigests)
   const conv: Conversation = {
     id: convId,
-    goalId,
+    ...(goalId ? { goalId } : {}),
+    ...(groupId ? { groupId } : {}),
     messages,
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,

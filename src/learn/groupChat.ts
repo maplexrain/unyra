@@ -1,17 +1,15 @@
 /**
  * Group chat session ledger.
  *
- * A group chat is not one role's private chat: it is **one independent group channel session**,
- * where the user and multiple roles all speak. Group messages live in
- * `users/{uid}/group-chat.json`, separate from each role's role session (mind):
- * - The group chat layer (UI) reads this `messages`;
- * - The @-mentioned role also receives a `channel:'group'` inbound stream entry, entering its
- *   own **same mind**;
- * - Tasks started in the group, and later cross-role delegation, must also go through the group
- *   channel and @ the target (see the role prompt).
+ * A group chat is an independent entity (not owned by a goal): the user and bound agents all
+ * speak in it. A group chat may optionally bind one goal (bidirectional with GoalRecord.groupChatId),
+ * and an independent group has no goal at all.
  *
- * Local persistence pattern: whole-file read/write, trailing debounce, useSyncExternalStore
- * subscription.
+ * Group metadata (name / goalId / agentIds) lives in this ledger's `groups` table so it travels
+ * with the messages. Agent membership is one-way: `agentIds` on the group; each bound agent gets
+ * a group conversation (`Conversation.groupId`) in the learning store.
+ *
+ * Local persistence pattern: whole-file read/write, trailing debounce, useSyncExternalStore.
  */
 import { readJson, userRel, writeJson } from '../lib/storage'
 import { settingsUid } from '../lib/userSettings'
@@ -22,18 +20,29 @@ import { livePageByTab } from './web/embeddedWebPages'
 const FILE = 'group-chat.json'
 const CAP = 400
 
-/**
- * Group channel id: one group channel per study goal. Comment thread index is strictly
- * `channelid>messageid`, so the channel id is converged to `group:<goalId>`, avoiding the UI and
- * host building their own variants.
- */
-export function groupChannelIdOf(goalId: string): string {
-  return 'group:' + goalId
+export interface GroupChatRecord {
+  id: string
+  /** Custom group name; absent = UI uses its localized default */
+  name?: string
+  /** Bound goal (mirrors GoalRecord.groupChatId); null / absent = independent group */
+  goalId?: string | null
+  /** Agents currently in the group. One-way binding: groups own membership, agents do not store group lists */
+  agentIds: string[]
+  createdAt: number
+  updatedAt: number
 }
 
-/** Comment thread index for one group message: `group:<goalId>><root message id>` */
-export function groupThreadIdOf(goalId: string, rootMessageId: string): string {
-  return groupChannelIdOf(goalId) + '>' + rootMessageId
+/**
+ * Group channel id: `group:<groupId>`. Legacy goal-bound groups use the goal id as their group id,
+ * so existing `group:<goalId>` channel and thread ids remain valid.
+ */
+export function groupChannelIdOf(groupId: string): string {
+  return 'group:' + groupId
+}
+
+/** Comment thread index for one group message: `group:<groupId>><root message id>` */
+export function groupThreadIdOf(groupId: string, rootMessageId: string): string {
+  return groupChannelIdOf(groupId) + '>' + rootMessageId
 }
 
 /** Take the root message id back out of the thread index; null if the format is wrong */
@@ -49,19 +58,19 @@ export function isThreadComment(message: ChannelMessage): boolean {
 }
 
 interface GroupChatFile {
-  version: 1
+  version: 2
   messages: ChannelMessage[]
-  /** Each study goal's own group name; default shown as 'Group chat' */
+  /** groupId -> record. Missing on legacy files; legacy goals materialize records lazily. */
+  groups?: Record<string, GroupChatRecord>
+  /** Legacy name table kept readable for old files; new writes mirror record names here as well. */
   groupNames?: Record<string, string>
-  /**
-   * Last local day (YYYY-MM-DD) on which the group showed its ephemeral sponsorship request,
-   * keyed by goal id. Only the day is persisted (the message itself lives 5 minutes in memory),
-   * so reopening the group the same day never asks twice.
-   */
+  /** Last local day (YYYY-MM-DD) each group showed its ephemeral sponsorship request, keyed by groupId. */
   tipRequestDays?: Record<string, string>
 }
 
 let messages: ChannelMessage[] = []
+let groups: Record<string, GroupChatRecord> = {}
+let groupsSnapshot: GroupChatRecord[] | null = null
 let groupNames: Record<string, string> = {}
 let tipRequestDays: Record<string, string> = {}
 let pending: { uid: string; file: GroupChatFile } | null = null
@@ -75,12 +84,27 @@ export function subscribeGroupChat(fn: () => void): () => void {
   }
 }
 
-/** All group chat messages (oldest to newest; the UI filters by goal itself) */
+/** All group chat messages (oldest to newest; the UI filters by groupId itself) */
 export function getGroupChatMessages(): ChannelMessage[] {
   return messages
 }
 
+/** All materialized group records, insertion order (stable snapshot for useSyncExternalStore). */
+export function getGroupChats(): GroupChatRecord[] {
+  if (!groupsSnapshot) groupsSnapshot = Object.values(groups)
+  return groupsSnapshot
+}
+
+export function getGroupChat(groupId: string): GroupChatRecord | undefined {
+  return groups[groupId]
+}
+
+export function findGroupChatByGoal(goalId: string): GroupChatRecord | undefined {
+  return Object.values(groups).find((g) => g.goalId === goalId)
+}
+
 function emit(): void {
+  groupsSnapshot = null
   for (const fn of listeners) fn()
 }
 
@@ -99,7 +123,7 @@ async function saveNow(): Promise<void> {
 function scheduleSave(): void {
   const uid = settingsUid()
   if (!uid) return
-  pending = { uid, file: { version: 1, messages, groupNames, tipRequestDays } }
+  pending = { uid, file: { version: 2, messages, groups, groupNames, tipRequestDays } }
   if (saveTimer) return
   saveTimer = setTimeout(() => void saveNow(), 1200)
 }
@@ -143,32 +167,124 @@ export function removeGroupMessage(id: string): string[] {
   return [...removed]
 }
 
-/** Last local day (YYYY-MM-DD) the goal's group showed its sponsorship request; empty when never */
-export function getTipRequestDay(goalId: string): string {
-  return tipRequestDays[goalId] ?? ''
+/** Create or update a group record. Missing optional fields on an existing record are preserved. */
+export function ensureGroupChat(input: {
+  id: string
+  name?: string
+  goalId?: string | null
+  agentIds?: readonly string[]
+  createdAt?: number
+  updatedAt?: number
+}): GroupChatRecord {
+  const now = input.updatedAt ?? Date.now()
+  const prev = groups[input.id]
+  const cleanAgents = (input.agentIds ?? prev?.agentIds ?? []).filter((id, i, list) => Boolean(id) && list.indexOf(id) === i)
+  const next: GroupChatRecord = {
+    id: input.id,
+    ...(input.name !== undefined ? { name: input.name.trim().slice(0, 40) || undefined } : prev?.name ? { name: prev.name } : {}),
+    ...(input.goalId !== undefined ? { goalId: input.goalId } : prev?.goalId ? { goalId: prev.goalId } : {}),
+    agentIds: cleanAgents,
+    createdAt: prev?.createdAt ?? input.createdAt ?? now,
+    updatedAt: now,
+  }
+  groups = { ...groups, [input.id]: next }
+  if (next.name) groupNames = { ...groupNames, [input.id]: next.name }
+  else if (input.name !== undefined) {
+    const names = { ...groupNames }
+    delete names[input.id]
+    groupNames = names
+  }
+  scheduleSave()
+  emit()
+  return next
 }
 
-/** Remember that the goal's group showed its sponsorship request today (persisted with the group file) */
-export function markTipRequestDay(goalId: string, day: string): void {
-  if (!goalId || !day) return
-  tipRequestDays = { ...tipRequestDays, [goalId]: day }
+export function updateGroupChat(id: string, patch: Partial<Pick<GroupChatRecord, 'name' | 'goalId' | 'agentIds'>>): GroupChatRecord | null {
+  const prev = groups[id]
+  if (!prev) return null
+  return ensureGroupChat({
+    id,
+    ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.goalId !== undefined ? { goalId: patch.goalId } : {}),
+    ...(patch.agentIds !== undefined ? { agentIds: patch.agentIds } : {}),
+  })
+}
+
+/**
+ * Mirror a goal binding onto the group and its message ledger. Goals side is updated by the
+ * binding operators in groupBindings.ts; this function only touches the group ledger.
+ */
+export function setGroupGoalBinding(groupId: string, goalId: string | null): GroupChatRecord | null {
+  const group = groups[groupId]
+  if (!group) return null
+  if ((group.goalId ?? null) !== goalId) {
+    groups = { ...groups, [groupId]: { ...group, goalId, updatedAt: Date.now() } }
+  }
+  messages = messages.map((m) =>
+    m.kind === 'group' && (m.groupId === groupId || (!m.groupId && m.goalId === groupId))
+      ? { ...m, groupId, ...(goalId ? { goalId } : { goalId: undefined }) }
+      : m,
+  )
+  scheduleSave()
+  emit()
+  return groups[groupId]
+}
+
+/** Last local day (YYYY-MM-DD) the group showed its sponsorship request; empty when never */
+export function getTipRequestDay(groupId: string): string {
+  return tipRequestDays[groupId] ?? ''
+}
+
+/** Remember that the group showed its sponsorship request today (persisted with the group file) */
+export function markTipRequestDay(groupId: string, day: string): void {
+  if (!groupId || !day) return
+  tipRequestDays = { ...tipRequestDays, [groupId]: day }
   scheduleSave()
 }
 
-/** Current goal's custom group name; empty when never renamed (the UI supplies the localized default label) */
-export function getGroupName(goalId: string): string {
-  return groupNames[goalId]?.trim() || ''
+/** Custom group name; empty when never renamed (the UI supplies the localized default label) */
+export function getGroupName(groupId: string): string {
+  return groups[groupId]?.name?.trim() || groupNames[groupId]?.trim() || ''
 }
 
 /** Rename the group; empty name restores the default. Broadcast immediately after, roster and group header update together. */
-export function setGroupName(goalId: string, name: string): void {
+export function setGroupName(groupId: string, name: string): void {
+  const trimmed = name.trim().slice(0, 40)
+  const prev = groups[groupId]
+  if (prev) {
+    groups = {
+      ...groups,
+      [groupId]: { ...prev, ...(trimmed ? { name: trimmed } : { name: undefined }), updatedAt: Date.now() },
+    }
+  }
   const next = { ...groupNames }
-  const trimmed = name.trim()
-  if (trimmed) next[goalId] = trimmed.slice(0, 40)
-  else delete next[goalId]
+  if (trimmed) next[groupId] = trimmed
+  else delete next[groupId]
   groupNames = next
   scheduleSave()
   emit()
+}
+
+function normalizeGroups(raw: unknown): Record<string, GroupChatRecord> {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Record<string, GroupChatRecord> = {}
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!id.trim() || !value || typeof value !== 'object') continue
+    const g = value as Partial<GroupChatRecord>
+    const agentIds = Array.isArray(g.agentIds)
+      ? g.agentIds.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()))
+      : []
+    const now = Date.now()
+    out[id] = {
+      id,
+      ...(typeof g.name === 'string' && g.name.trim() ? { name: g.name.trim().slice(0, 40) } : {}),
+      ...(typeof g.goalId === 'string' && g.goalId.trim() ? { goalId: g.goalId } : {}),
+      agentIds: agentIds.filter((x, i, list) => list.indexOf(x) === i),
+      createdAt: typeof g.createdAt === 'number' ? g.createdAt : now,
+      updatedAt: typeof g.updatedAt === 'number' ? g.updatedAt : now,
+    }
+  }
+  return out
 }
 
 /** Switch user: first flush the old user's tail, then read the new user's group chat */
@@ -179,17 +295,25 @@ export async function hydrateGroupChat(uid: string | null): Promise<void> {
   }
   await saveNow()
   messages = []
+  groups = {}
   groupNames = {}
   tipRequestDays = {}
   if (!uid) {
     emit()
     return
   }
-  const raw = await readJson<GroupChatFile>(userRel(uid, FILE))
-  const list = raw?.version === 1 && Array.isArray(raw.messages) ? raw.messages : []
+  const raw = await readJson<Omit<GroupChatFile, 'version' | 'messages'> & { version?: number; messages?: ChannelMessage[] }>(
+    userRel(uid, FILE),
+  )
+  const list = raw && (raw.version === 1 || raw.version === 2) && Array.isArray(raw.messages) ? raw.messages : []
   // A page card that still claims to be alive keeps its guest only if the tab is mounted right now;
   // otherwise it is settled as closed at load (see normalizeChannelWeb).
-  messages = normalizeChannels(list, (tabId) => Boolean(livePageByTab(tabId))) ?? []
+  const normalized = normalizeChannels(list, (tabId) => Boolean(livePageByTab(tabId))) ?? []
+  // Legacy group messages only had goalId; legacy group id equals goal id, so backfill groupId.
+  messages = normalized.map((m) =>
+    m.kind === 'group' && !m.groupId && m.goalId ? { ...m, groupId: m.goalId } : m,
+  )
+  groups = normalizeGroups(raw?.groups)
   groupNames =
     raw?.groupNames && typeof raw.groupNames === 'object'
       ? Object.fromEntries(
@@ -202,7 +326,7 @@ export async function hydrateGroupChat(uid: string | null): Promise<void> {
     raw?.tipRequestDays && typeof raw.tipRequestDays === 'object'
       ? Object.fromEntries(
           Object.entries(raw.tipRequestDays).filter(
-            ([goalId, day]) => goalId.trim() && typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day),
+            ([groupId, day]) => groupId.trim() && typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day),
           ),
         )
       : {}

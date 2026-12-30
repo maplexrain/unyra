@@ -30,6 +30,7 @@ import {
   requestControl,
   returnControl,
   resetBrowserControl,
+  userControlFor,
 } from '../src/learn/web/browserControl'
 
 const CONV = 'cv:researcher:g1'
@@ -243,11 +244,22 @@ describe('浏览器控制权与人工介入', () => {
   it('agent 忙时接管请求先挂起，回合结束（grantPendingControls）才交出去', () => {
     requestControl('w:a', { conversationId: CONV, agentBusy: true })
     expect(controlOf('w:a')).toBe('agent')
+    expect(userControlFor(CONV)).toBe(true)
+    expect(userControlFor('cv:other')).toBe(false)
     const granted = grantPendingControls(CONV)
     expect(granted).toEqual(['w:a'])
     expect(controlOf('w:a')).toBe('user')
     returnControl('w:a')
     expect(controlOf('w:a')).toBe('agent')
+    expect(userControlFor(CONV)).toBe(false)
+  })
+
+  it('用户直接接管（无需等待回合）也让该会话的 loop 在下一跳暂停', () => {
+    requestControl('w:b', { conversationId: CONV, agentBusy: false })
+    expect(controlOf('w:b')).toBe('user')
+    expect(userControlFor(CONV)).toBe(true)
+    returnControl('w:b')
+    expect(userControlFor(CONV)).toBe(false)
   })
 
   it('handoff 立即返回不堵塞，调用后即可打断下一跳（park）；点继续归还控制权', () => {

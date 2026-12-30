@@ -70,6 +70,11 @@ export function promptFileIdOf(fileName: string, agentId?: string): string {
   return agentId ? `agent:${agentId}:${fileName}` : `ext:${fileName}`
 }
 
+/** Same id convention as above for callers that only know the agent id and file name. */
+export function agentPromptFileIdOf(agentId: string, fileName: string): string {
+  return promptFileIdOf(fileName, agentId)
+}
+
 /** Absolute path of an external file; used when a tab opens a local file. A string argument is interpreted as a file name under shared prompts/. */
 export function promptFileAbsPath(file: { relPath: string } | string): string | null {
   const rel = typeof file === 'string' ? `${PROMPT_FILES_DIR}/${file}` : file.relPath
@@ -198,6 +203,45 @@ export async function createPromptFile(
 
   const rel = `${dir}/${fileName}`
   if (!(await writeUserText(rel, ''))) return null
+  await refreshPromptFiles()
+  return files.find((file) => file.relPath === rel) ?? null
+}
+
+/**
+ * Copy one shared prompt file into an agent's own prompts/ directory. External agents keep
+ * their files self-contained inside `agents/{id}/`; when the user adds a shared prompt to one,
+ * the content is copied rather than referenced across directories. Same name + same content
+ * is idempotent; a different file with the same name gets a `-2` suffix.
+ */
+export async function copySharedPromptToAgent(
+  fileName: string,
+  agentId: string,
+): Promise<StoredPromptFile | null> {
+  if (!isSafeAgentId(agentId)) return null
+  const shared = files.find((file) => file.scope === 'common' && file.fileName === fileName)
+  if (!shared) return null
+  const dir = agentPromptsDirOf(agentId)
+  await mkdirUserPath(dir)
+  const own = files.filter((file) => file.scope === 'agent' && file.agentId === agentId)
+  const same = own.find((file) => file.fileName.toLowerCase() === fileName.toLowerCase())
+  if (same) {
+    if (same.content === shared.content) return same
+    const baseName = fileName.replace(/\.(md|xml)$/i, '')
+    const ext = /\.(md|xml)$/i.exec(fileName)?.[0] ?? '.xml'
+    const occupied = new Set(own.map((file) => file.fileName.toLowerCase()))
+    let seq = 2
+    let target = `${baseName}-${seq}${ext}`
+    while (occupied.has(target.toLowerCase())) {
+      seq += 1
+      target = `${baseName}-${seq}${ext}`
+    }
+    const rel = `${dir}/${target}`
+    if (!(await writeUserText(rel, shared.content))) return null
+    await refreshPromptFiles()
+    return files.find((file) => file.relPath === rel) ?? null
+  }
+  const rel = `${dir}/${fileName}`
+  if (!(await writeUserText(rel, shared.content))) return null
   await refreshPromptFiles()
   return files.find((file) => file.relPath === rel) ?? null
 }

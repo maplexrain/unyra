@@ -24,11 +24,11 @@
 <br />
 
 <p align="center">
-  <img src="docs/assets/readme/team-chat.png" alt="Unyra agent team: Tutor Turtle, Assistant Turtle, Quiz Turtle and Design Turtle collaborating on one goal" width="1100">
+  <img src="docs/assets/readme/team-chat.png" alt="Unyra agent group chat: Tutor Turtle delivers a Calculus roadmap with reference sources and starts lesson 1 through a workflow" width="1100">
 </p>
 
 <p align="center">
-  <sub>An agent team: four roles dispatch work and deliver lessons and exams under the same goal, with group chat, status, and long-term roles on the left.</sub>
+  <sub>Agent group chat: three long-term roles (Tutor Turtle, Quiz Turtle, Design Turtle) share one goal — planning routes, delivering lessons with real reference sources, and triggering lessons on request; the member list stays on the left.</sub>
 </p>
 
 ---
@@ -56,7 +56,7 @@ It works both for long-term systematic study and for one-off tasks such as “re
    Click an AI-placed “Learn this” link in the text to create a new node.
 5. **Test yourself**. Start an exam in a separate fullscreen window. Objective questions are graded locally on submission, and the tutor writes mistake explanations; the same exam can be retaken, with attempts and mistakes naturally grouped.
 
-![Goal outline: documents, web pages, videos, classrooms, exams, and super documents on one map](docs/assets/readme/outline-canvas.png)
+![Goal topology map: lesson documents linked to reference-material nodes and concept lists, with exams, open-book exams, super documents, classrooms, files, videos, and web pages on the bottom bar](docs/assets/readme/outline-canvas.png)
 
 ## The agent team
 
@@ -64,17 +64,21 @@ Only the **role layer** talks to you; the **work layer** has no persona, receive
 
 | Role | Responsibility |
 | --- | --- |
-| Tutor Turtle | Lead instructor and coordinator: learning goals, lessons, request triage, plus web research, browser operation, and function-plot repair |
-| Assistant Turtle | Takes requests, dispatches, tracks progress, and reports truthfully; schedule reminders are dispatched as work too |
+| Tutor Turtle | Lead instructor and coordinator: learning goals, lessons, request triage, web research, browser operation, function-plot repair, and schedule reminders |
 | Quiz Turtle | Exam authoring, grading, and mistake explanations; schedules practice based on mastery and error history |
 | Design Turtle | Video classrooms and super documents (super labs), turning knowledge into playable and interactive courseware |
 
 - **One context per goal**: switching nodes under one goal does not switch conversations, and the system prompt stays stable at goal level so long conversations remain coherent.
-- **Group chat and private chat**: mention a role or let the dispatcher route automatically; group chats, private chats, work runs, and delivery records are all visible in the agent team view.
+- **Group chat and private chat**: mention a role or send directly for automatic routing; group chats, private chats, and work runs are all visible in the agent view.
 - **Independent configuration per agent**: model, strategy, prompts, API surface, workflows, MCP servers, and skills can be configured per role.
 - **Context compaction**: long conversations automatically produce a handoff summary by real usage while open items are kept separately; manual compaction is also available.
-- **User profile and memory**: the profile records current role, education, field, experience, and existing skills; long-term memory spans goals while working memory follows the current goal, helping the tutor tune depth and analogies.
 - **Built-in workflows**: teaching, outlining, exam authoring, grading, explanation, super lab, and more are triggered by tasks instead of sitting permanently in the system prompt.
+
+**Deliveries read right in chat**. Each delivery lists the files produced and the reference sources behind them. Click one to read the document inline beside the conversation — or open it in a workspace tab.
+
+![Reading deliveries inline: the delivery and source lists beside the group chat while the Calculus lesson opens right in the message view, with an open-in-tab button](docs/assets/readme/inline-delivery.png)
+
+**User profile and memory**. The profile records current role, education, field, experience, and existing skills; long-term memory spans goals while working memory follows the current goal, helping the tutor tune depth and analogies.
 
 ![Learning profile: role, education, field, experience, and existing skills feed the tutor's explanation context](docs/assets/readme/profile.png)
 
@@ -88,7 +92,7 @@ Only the **role layer** talks to you; the **work layer** has no persona, receive
 - **Code blocks**. TextMate highlighting for 40 languages loads on demand; code blocks can be transpiled and run in an isolated sandbox with output shown below the block.
 - **Export and share**. Export one document as Markdown, single-file HTML, or PDF; package a whole goal as `.unr` and drag it back into the app to import.
 
-![Lesson page: quote blocks, concept cards, numbered steps, and highlights typeset together](docs/assets/readme/teaching-doc.png)
+![Lesson reading and selection tools: Mermaid knowledge map, 14 highlight colors, the Understand / Annotate / Mark menu, and an inline meaning tip](docs/assets/readme/teaching-doc.png)
 
 ### Beyond documents
 
@@ -99,7 +103,7 @@ Only the **role layer** talks to you; the **work layer** has no persona, receive
 | Video | Playlists, subtitle tracks and external subtitles, semantic segmentation, summaries, notes; video sources are supplied by plugins |
 | PDF / Web | Vector PDF reading, OCR for scanned pages, word selection annotations and explanations; built-in browser with multiple tabs, clean reading, page annotations, cached snapshots, and right-click node creation |
 
-![Classroom: page-by-page narration, subtitles, timeline, sound effects, and related materials](docs/assets/readme/classroom.png)
+![Animated classroom: step-by-step concept cards and formula board with live subtitles, playback speed, subtitle, and sound controls](docs/assets/readme/classroom.png)
 
 ### Workspace and tools
 
@@ -107,9 +111,9 @@ Only the **role layer** talks to you; the **work layer** has no persona, receive
 - **Terminal tab** connects to the real system shell (PowerShell / cmd on Windows, bash on other platforms) with tab completion, `Ctrl+C`, working-directory tracking, and Chinese encoding protection.
 - **LAN file transfer**: scan a QR code on your phone to send images and materials directly to the current goal without the cloud.
 
-**Appearance and language**. Fifteen themes (including follow system); theme colors, global wallpaper, message cards, fonts and borders, and interface language are adjustable separately. Shortcuts are remappable, with an optional Vim editing mode and a global `:` command bar.
+**Appearance and language**. Fifteen themes (including follow system) across paper tones, soft tints, and dark palettes, plus custom themes you can create or import. Theme colors, global wallpaper, message cards, fonts and borders, and interface language are adjustable separately. Shortcuts are remappable, with an optional Vim editing mode and a global `:` command bar.
 
-![Appearance: 15 themes from warm paper and night blue to Cyber](docs/assets/readme/appearance.png)
+![Appearance settings: 15 theme options across paper, pastel, and dark palettes, with custom theme creation and import](docs/assets/readme/appearance.png)
 
 **Schedule and usage**. Schedule pages and reminders; model usage by request count, tokens, cache hit rate, and total elapsed time, filterable by model, purpose, and time.
 
@@ -124,7 +128,7 @@ One exam can have multiple attempts: questions are not copied, while attempts, a
 - Objective questions are strictly graded locally on submission, while subjective questions are graded by the tutor; the tutor then writes explanations using past mistakes and opens that attempt's copy automatically.
 - Abandoning an exam or deleting one with history requires explicit confirmation, and closing the window asks first so records are never silently lost.
 
-![Exam window: remaining time, answer progress, handwritten sheet upload, and question types](docs/assets/readme/exam.png)
+![Exam window: timer, handwritten-sheet upload entry and answer progress on top, single- and multiple-choice questions with formulas, and an answer card below](docs/assets/readme/exam.png)
 
 ## Models, capabilities, and extensions
 

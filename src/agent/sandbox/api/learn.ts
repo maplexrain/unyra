@@ -9,12 +9,24 @@
 import { runMethodEntry } from '../../../learn/methods'
 import { asExamPayload, asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Learning-orchestration domain: exam / memory / schedule / method / task / compact / delivery */
-export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  if (opts.exam) {
-    const exam = opts.exam
+export function installLearnModule(ctx: ApiModuleContext): void {
+  const exam = ctx.service<NonNullable<SandboxOptions['exam']>>('exam')
+  const memory = ctx.service<NonNullable<SandboxOptions['memory']>>('memory')
+  const schedule = ctx.service<NonNullable<SandboxOptions['schedule']>>('schedule')
+  const methods = ctx.service<NonNullable<SandboxOptions['methods']>>('methods')
+  const task = ctx.service<NonNullable<SandboxOptions['task']>>('task')
+  const compactOps = ctx.service<NonNullable<SandboxOptions['compact']>>('compact')
+  const delivery = ctx.service<NonNullable<SandboxOptions['delivery']>>('delivery')
+  const { api, log } = ctx
+  // When an explicit capability context is present, goal-only learning APIs are mounted only
+  // for goal-bound conversations. Legacy sessions without context keep the full surface.
+  const hasGoal = !ctx.runtime.context || Boolean(ctx.runtime.context.goalId)
+  if (exam && hasGoal) {
     // Authoring goes through exam.create: persist .exam.xml under the goal files and reuse the canvas shell;
     // other exam.* own the answering side: read paper, grade, explain, delete paper.
     wrapApi(api, 'exam.create', (args) => exam.create(asExamPayload(args[0])), log)
@@ -40,8 +52,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'exam.delete', (args) => exam.remove(asRecord(args[0])), log)
   }
 
-  if (opts.memory) {
-    const memory = opts.memory
+  if (memory) {
     wrapApi(api, 'memory.list', (args) => memory.list(args.length && typeof args[0] === 'object' ? (args[0] as Record<string, unknown>) : undefined), log)
     wrapApi(api, 'memory.get', (args) => memory.get(asText(args[0]).trim()), log)
     wrapApi(api, 'memory.create', (args) => memory.create(asRecord(args[0])), log)
@@ -79,8 +90,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
   }
 
   // Schedule: book reminders for the user (see learn/schedule). Ringing and "confirm" live on the host; the agent only writes this table
-  if (opts.schedule) {
-    const schedule = opts.schedule
+  if (schedule) {
     wrapApi(api, 'schedule.list', (args) => schedule.list(args.length && typeof args[0] === 'object' ? (args[0] as Record<string, unknown>) : undefined), log)
     wrapApi(api, 'schedule.create', (args) => schedule.create(asRecord(args[0])), log)
     // Update is (id, patch): same positional-argument style as memory.update
@@ -89,8 +99,8 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'schedule.remove', (args) => schedule.remove(asText(args[0]).trim()), log)
   }
 
-  if (opts.methods) {
-    const m = opts.methods
+  if (methods && hasGoal) {
+    const m = methods
     wrapApi(api, 'method.list', () => m.list(), log)
     wrapApi(api, 'method.create', (args) => m.create(asRecord(args[0])), log)
     wrapApi(api, 'method.delete', (args) => m.remove(asText(args[0]).trim()), log)
@@ -120,8 +130,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     }, log)
   }
 
-  if (opts.task) {
-    const task = opts.task
+  if (task && hasGoal) {
     wrapApi(api, 'task.create', (args) => task.create(args[0] && typeof args[0] === 'object' ? (args[0] as never) : undefined), log)
     wrapApi(api, 'task.list', () => task.list(), log)
     wrapApi(api, 'task.add', (args) => task.add(args[0] as never), log)
@@ -131,13 +140,16 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
   }
 
   // Context compaction: the summary is written by the agent itself (see learn/compact)
-  if (opts.compact) {
-    const compactOps = opts.compact
+  if (compactOps) {
     wrapApi(api, 'compact', (args) => compactOps.write(asRecord(args[0])), log)
   }
   // This round's delivery ledger (file changes / references): the host collects it onto this round's message, see agent/delivery
-  if (opts.delivery) {
-    const delivery = opts.delivery
+  if (delivery) {
     wrapApi(api, 'delivery.submit', (args) => delivery.submit(asRecord(args[0])), log)
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installLearnModule(legacyApiModuleContext(api, opts, log))
 }

@@ -59,9 +59,6 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
             {...NO_AUTOFILL}
           />
         </div>
-        <p className="login-field__help">
-          {t('After signing in you can complete the profile under User; the AI adapts its explanations accordingly.')}
-        </p>
       </div>
 
       <div className="login-field">
@@ -96,10 +93,19 @@ export default function LoginCreateForm({ hasUsers, onCreate, onBack }: Props) {
             {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
         </div>
-        <p className="login-field__help">
-          {t(
-            'Optional. Filling it in creates a DeepSeek Official provider for you (with the deepseek-flash model); leaving it empty creates nothing — you can add any provider and model in settings later. The Key is stored on this machine only.',
-          )}
+        <p className="login-field__links">
+          <span>
+            {t('Top up:')}{' '}
+            <a href="https://platform.deepseek.com/top_up" target="_blank" rel="noreferrer">
+              https://platform.deepseek.com/top_up
+            </a>
+          </span>
+          <span>
+            {t('Create key:')}{' '}
+            <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noreferrer">
+              https://platform.deepseek.com/api_keys
+            </a>
+          </span>
         </p>
       </div>
 

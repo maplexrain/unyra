@@ -67,10 +67,10 @@ export async function enterUserScope(uid: string | null): Promise<void> {
   // Group chat history follows the user as well (users/{uid}/group-chat.json, learn/groupChat)
   clearTipRequests()
   await hydrateGroupChat(uid)
-  // The shared prompt file library (users/{uid}/prompts/*.xml, legacy .md supported) must be ready before the first frame
-  await hydratePromptFiles(uid)
-  // External agent directories (users/{uid}/agents/*/agent.json) also load before the first frame
+  // External agent directories (users/{uid}/agents/*/agent.json) load before the first frame. This also migrates legacy external profiles/prompt-file entries out of setting.yaml and may copy referenced shared prompts into agent directories.
   await hydrateExternalAgents(uid)
+  // The shared prompt file library (users/{uid}/prompts/*.xml, legacy .md supported) + agent prompts/ must be ready before the first frame; runs after external migration so copied files are scanned.
+  await hydratePromptFiles(uid)
   // External skills (users/{uid}/agents/*/skills/*/SKILL.md): the work prompt injects frontmatter only,
   // scanned before the first frame so they are available synchronously when a work is created
   await hydrateAgentSkills(uid)

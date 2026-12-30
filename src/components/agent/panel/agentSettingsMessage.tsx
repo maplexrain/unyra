@@ -28,8 +28,14 @@ import {
   type ReactNode,
   type TransitionEvent as ReactTransitionEvent,
 } from 'react'
-import { defaultAgentNameOf, profileOf, resetAgentProfile, updateAgentProfile } from '../../../agent/agentProfile'
-import { loadAgentSettings, saveAgentSettings, subscribeAgentSettings } from '../../../agent/settings'
+import {
+  defaultAgentNameOf,
+  profileOf,
+  resetAgentProfile,
+  updateAgentProfile,
+  updateAgentPromptFiles,
+} from '../../../agent/agentProfile'
+import { loadAgentSettings, subscribeAgentSettings } from '../../../agent/settings'
 import type { ChannelMessage } from '../../../agent/types'
 import type { PromptFileItem } from '../../../learn/ai/promptFiles'
 import { GROUP_PEER_ID, groupPeer, peerOf, userPeer } from '../../../learn/roleWork/channels'
@@ -312,7 +318,7 @@ export function AgentSettingsMessageCard({
                 notify(t('Reset to defaults; this agent follows the global settings again'))
               }}
               promptFiles={settings.promptFiles}
-              onPromptFilesChange={(next) => saveAgentSettings({ ...settings, promptFiles: next })}
+              onPromptFilesChange={(next) => updateAgentPromptFiles(agentId, next)}
               {...(onOpenPromptFile ? { onOpenPromptFile } : {})}
             />
           </div>

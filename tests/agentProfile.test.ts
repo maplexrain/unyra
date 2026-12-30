@@ -25,6 +25,7 @@ import {
   type AgentProfileId,
 } from '../src/agent/agentProfile'
 import { hydrateUserSettings } from '../src/lib/userSettings'
+import { normalizeAgentProfileRecord } from '../src/agent/agentConfig'
 import { roleOfConversation, roleConversationId } from '../src/learn/roleWork/roles'
 import { migrateConversation } from '../src/learn/compact'
 import { makeModelEntry, type AiSettings } from '../src/ai/settings'
@@ -43,8 +44,8 @@ describe('AgentSettings.profiles 归一化', () => {
     })
     expect(next.profiles?.tutor).toMatchObject({ name: '小导师', avatar: 'bot', bio: '负责主讲与协调', effort: 'low' })
     expect(next.profiles?.free).toBeUndefined()
-    // profiles now holds any safe id: external agents live here too, no longer trimmed against the built-in role table
-    expect((next.profiles as Record<string, unknown>)['ghost']).toEqual({ name: '不认识的声部整个丢弃' })
+    // setting.yaml now holds built-in roles only; external agents live in agents/<id>/agent.json
+    expect((next.profiles as Record<string, unknown>)['ghost']).toBeUndefined()
     expect((next.profiles as Record<string, unknown>)['broken']).toBeUndefined()
   })
 
@@ -114,11 +115,9 @@ describe('agentProfile 读写', () => {
     expect(loadAgentSettings().profiles?.examiner).toBeUndefined()
   })
 
-  it('外部智能体恢复默认只清覆盖，底座（external / baseRole）必须留下', () => {
-    // External agent = an agent.json in the directory plus the base marker here; resetting defaults must not turn it into an unowned row
+  it('外部智能体配置不写入 setting.yaml（统一存在 agents/<id>/agent.json）', () => {
     updateAgentProfile('ext-x', { name: '巡山', external: true, baseRole: 'tutor', effort: 'high' })
-    resetAgentProfile('ext-x')
-    expect(loadAgentSettings().profiles?.['ext-x']).toEqual({ external: true, baseRole: 'tutor' })
+    expect((loadAgentSettings().profiles as Record<string, unknown>)['ext-x']).toBeUndefined()
   })
 
   it('agentAvatarIdOf 认不出的 id 回默认头像', () => {
@@ -398,9 +397,9 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       systemPrompt: 'You are the content repair role of the team (fixer): specialize in function-image syntax repair.',
     })
     expect(byFixPrompt.voice).toBe('tutor')
-    // An external agent's legacy baseRole must not silently drop to "no base"
-    const settings = normalizeAgentSettings({ profiles: { coach: { baseRole: 'researcher' } } })
-    expect(settings.profiles?.coach?.baseRole).toBe('tutor')
+    // Legacy external baseRole is still normalized by the shared agent config schema
+    const profile = normalizeAgentProfileRecord({ baseRole: 'researcher' })
+    expect(profile?.baseRole).toBe('tutor')
   })
 
   it('migrateConversation 载入修复：漏标 voice 的承接会话就地补标（幂等）', () => {

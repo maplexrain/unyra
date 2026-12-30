@@ -7,6 +7,8 @@
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 import type { ChatAttachmentInput, ChatSendInput, HostSendInput, WorkSendInput } from '../../roleWork/types'
 import { normalizeMessageTitle } from '../../roleWork/messageTitle'
@@ -55,9 +57,12 @@ function cleanAttachments(raw: unknown): ChatAttachmentInput[] | undefined {
   return out.length ? out : undefined
 }
 
-export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  if (opts.work) {
-    const work = opts.work
+export function installRoleWorkModule(ctx: ApiModuleContext): void {
+  const work = ctx.service<NonNullable<SandboxOptions['work']>>('work')
+  const chat = ctx.service<NonNullable<SandboxOptions['chat']>>('chat')
+  const host = ctx.service<NonNullable<SandboxOptions['host']>>('host')
+  const { api, log } = ctx
+  if (work) {
     wrapApi(api, 'work.list', async () => {
       try {
         return { works: await work.list() }
@@ -144,8 +149,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
     }, log)
   }
 
-  if (opts.chat) {
-    const chat = opts.chat
+  if (chat) {
     wrapApi(api, 'chat.send', async (args) => {
       const a = asRecord(args[0])
       const channel = asText(a.channel).trim()
@@ -206,8 +210,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
     }, log)
   }
 
-  if (opts.host) {
-    const host = opts.host
+  if (host) {
     wrapApi(api, 'host.send', async (args) => {
       const a = asRecord(args[0])
       const text = asText(a.text).trim()
@@ -257,4 +260,9 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       }
     }, log)
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installRoleWorkModule(legacyApiModuleContext(api, opts, log))
 }

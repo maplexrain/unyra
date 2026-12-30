@@ -13,6 +13,7 @@ import type { QueuedMessage } from '../../../learn/agentQueue'
 import { Composer } from './Composer'
 import type { ComposerApi } from './useComposer'
 import { usePlusMenu, type PlusMenuApi } from './usePlusMenu'
+import type { SessionMenu } from './sessionMenuTypes'
 import { docChipReceive } from '../../../lib/docChip'
 import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
 
@@ -42,6 +43,8 @@ export interface ComposerUiProps {
   onOpenPreview: (image: PendingImage) => void
   /** 'More → Compact': compress the current conversation into a task-state snapshot */
   onCompact: () => void
+  /** 'More → Conversations': private chat session switcher submenu */
+  sessionMenu?: SessionMenu
   /** Compaction entry grayed out when agent / work is busy */
   compactDisabled?: boolean
   /** Compacting in progress */

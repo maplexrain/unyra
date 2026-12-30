@@ -250,7 +250,7 @@ export function TabItem({
       </span>
       {tab.ref.kind === 'video' && <VideoAudioButton tabId={tab.id} />}
       {tab.ref.kind === 'terminal' && <TerminalRunningBadge termId={(tab.ref as any).termId || tab.id} />}
-      <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
+      <span className="relative -mr-1.5 flex h-full w-5 shrink-0 items-center justify-center">
         {isPinned && !alwaysPinned && !dirty && (
           <span
             aria-hidden="true"
@@ -269,9 +269,11 @@ export function TabItem({
               e.stopPropagation()
               onClose(tab.id, 'self')
             }}
-            className={'flex h-4 w-4 items-center justify-center rounded opacity-0 transition moji-press focus-visible:opacity-100 group-hover:opacity-70 hover:bg-line-strong/60'}
+            className="group/close flex h-full w-full items-center justify-center opacity-0 transition moji-press focus-visible:opacity-100 group-hover:opacity-70"
           >
-            <X size={11} />
+            <span className="flex h-4 w-4 items-center justify-center rounded transition-colors group-hover/close:bg-line-strong/60">
+              <X size={11} />
+            </span>
           </button>
         )}
         {dirty && (

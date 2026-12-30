@@ -233,6 +233,7 @@ function normalizeChannelWeb(
     ...(typeof w.tabId === 'string' && w.tabId ? { tabId: w.tabId } : {}),
     ...(typeof w.agentId === 'string' && w.agentId ? { agentId: w.agentId } : {}),
     ...(stillMounted ? { alive: true } : {}),
+    ...(w.inTab === true ? { inTab: true } : {}),
     ...(typeof w.shot === 'string' && w.shot ? { shot: w.shot } : {}),
     ...(typeof w.lastShot === 'string' && w.lastShot ? { lastShot: w.lastShot } : {}),
     ...(typeof w.conversationId === 'string' && w.conversationId ? { conversationId: w.conversationId } : {}),

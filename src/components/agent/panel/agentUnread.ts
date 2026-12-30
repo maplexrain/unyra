@@ -159,7 +159,7 @@ export function computeAgentUnread({
   }
 
   for (const conversation of conversations) {
-    if (!inGoal(conversation.goalId)) continue
+    if (!conversation.goalId || !inGoal(conversation.goalId)) continue
     const messages = (conversation.channels ?? []).filter(
       (message) => message.kind === 'user' && message.direction === 'out',
     )

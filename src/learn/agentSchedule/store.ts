@@ -113,6 +113,16 @@ function persist(): void {
   void writeUserJson(SCHEDULES_FILE, { version: 1, byAgent })
 }
 
+/** Drop one agent's whole schedule list (used when an external agent is deleted). */
+export function removeAgentSchedules(agentId: string): void {
+  if (!(agentId in byAgent)) return
+  const next = { ...byAgent }
+  delete next[agentId]
+  byAgent = next
+  persist()
+  emit()
+}
+
 /** Replace one agent's list (used by runtime updates and tests). */
 export function replaceAgentSchedules(agentId: string, next: AgentSchedule[], persistNow = true): void {
   const current = byAgent[agentId] ?? EMPTY

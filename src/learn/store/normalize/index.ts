@@ -94,6 +94,7 @@ function normalizeGoal(raw: unknown, nodeIds: ReadonlySet<string>): LearningGoal
     id,
     title: str(raw.title) || str(raw.question),
     question: str(raw.question),
+    ...(typeof raw.groupChatId === 'string' && raw.groupChatId ? { groupChatId: raw.groupChatId } : {}),
     rootNodeId: root && nodeIds.has(root) ? root : null,
     createdAt: num(raw.createdAt, Date.now()),
     updatedAt: num(raw.updatedAt, Date.now()),
@@ -354,6 +355,7 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       favGroups: normalizeFavGroups(data.favGroups),
       agentTabs: agent.tabs,
       agentActiveTab: agent.active,
+      ...(typeof data.lastGroupChatId === 'string' && data.lastGroupChatId ? { lastGroupChatId: data.lastGroupChatId } : {}),
     }
     /*
      * Converge "current goal" once on read too (see groups/currentGoal): an archive left by

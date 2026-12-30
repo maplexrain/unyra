@@ -95,6 +95,24 @@ describe('浏览器卡片交互', () => {
     expect(bubble.getAttribute('data-web-page-expanded')).toBe('false')
   })
 
+  it('在页签中打开会把原页签的 tabId 一起交给宿主', async () => {
+    const calls: Array<[string, string | undefined]> = []
+    await act(async () => {
+      root?.render(
+        React.createElement(WebPageMessageCard, {
+          message: messageOf(),
+          onOpenExternal: (url, tabId) => calls.push([url, tabId]),
+        }),
+      )
+    })
+    const open = host.querySelector('[data-web-page-open-tab]') as HTMLElement
+    expect(open).not.toBeNull()
+    await act(async () => {
+      open.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    expect(calls).toEqual([['https://example.com/a', 'w:a']])
+  })
+
   it('展开且没有控制权时，点画面先询问是否取得控制权', async () => {
     await paint()
     await expand()

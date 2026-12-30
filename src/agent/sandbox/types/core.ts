@@ -27,6 +27,12 @@ export interface SandboxCall {
   message?: string
 }
 
+export interface SandboxHelpPayload {
+  root: string
+  groups: Record<string, string>
+  apis: Record<string, string>
+}
+
 export interface SandboxRequest {
   body: string
   timeoutMs: number
@@ -41,6 +47,8 @@ export interface SandboxRequest {
   apiNames?: string[]
   /** Root help for this session (already filtered by mounted surface); the Worker-side api.__help() returns it directly */
   rootHelp?: string
+  /** Per-session synchronous help for groups/apis, so external execute API packs get __help() in the real Worker too. */
+  apiHelp?: SandboxHelpPayload
 }
 
 export type SandboxReply =

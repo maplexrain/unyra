@@ -23,7 +23,28 @@ import type { ResolvedProvider } from '../ai/client'
 import type { AgentStrategySet } from './strategy'
 import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
+import { patchExternalAgentProfile, resetExternalAgentProfile, updateExternalAgentPromptFiles } from './externalAgentStore'
+import type { PromptFileSettings } from './promptFiles'
 import { t } from '../i18n'
+import {
+  AGENT_ROLE_IDS,
+  AGENT_VOICES,
+  LEGACY_VOICE_ALIAS,
+  RETIRED_AGENT_VOICES,
+  isBuiltinAgentId,
+  type AgentProfileId,
+  type AgentVoice,
+} from './agentSchema'
+
+export {
+  AGENT_ROLE_IDS,
+  AGENT_VOICES,
+  LEGACY_VOICE_ALIAS,
+  RETIRED_AGENT_VOICES,
+  isBuiltinAgentId,
+  type AgentProfileId,
+  type AgentVoice,
+}
 
 /**
  * Role id (built-in team roles; AgentTeamMode in the interface is still the historical name):
@@ -36,21 +57,6 @@ import { t } from '../i18n'
  * Retired researcher and fixer are mapped to tutor by LEGACY_VOICE_ALIAS: legacy data's voice
  * segment, fixed prompt, and baseRole still carry these two words.
  */
-export type AgentProfileId = 'tutor' | 'examiner' | 'designer'
-
-/** Team roles attached to the goal */
-export type AgentVoice = AgentProfileId
-
-/** All roles attached to the goal (tutor first: legacy data with no voice field falls back to it) */
-export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'examiner', 'designer']
-
-/**
- * The full built-in team role list (after role-work, one role per conversation, may carry several
- * works as needed). Order serves runtime traversal only; UI order see
- * components/learn/agent-team/agentRoster.
- */
-export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'examiner', 'designer']
-
 /**
  * **Content-generation** marker: the voice that injects the **learner profile** (see
  * agent/userInfo) — content aimed at the learner only needs to fit this person; a dispatch
@@ -58,28 +64,6 @@ export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'examiner', '
  * profile strategy, no longer decided by this marker.
  */
 export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examiner', 'designer'])
-
-/**
- * **Legacy aliases** of retired voices: legacy data still carries their traces (voice segment of
- * deterministic session ids, the role line in fixed prompts, an external agent's baseRole); on
- * load they map to the current voice that took over the duty.
- * - grader → examiner (the grading officer merged into the paper author)
- * - researcher / fixer → tutor (2026-12-04 research and repair functions merged into the tutor)
- */
-export const LEGACY_VOICE_ALIAS: Readonly<Record<string, AgentVoice>> = {
-  grader: 'examiner',
-  researcher: 'tutor',
-  fixer: 'tutor',
-}
-
-/**
- * **Retired role ids that have no successor**: the role was removed from the built-in team
- * (2026-12-28: dispatcher / AssistantTurtle removed). Legacy conversations of these voices are
- * dropped on load instead of falling back to tutor (which would let the tutor reuse them); legacy
- * group messages keep their stored `from.name`. The ids stay reserved so external agents cannot
- * claim them.
- */
-export const RETIRED_AGENT_VOICES: ReadonlySet<string> = new Set(['dispatcher'])
 
 /** Whether a stored conversation belongs to a retired role that has no successor (dropped on load) */
 export function isRetiredVoiceConversation(conv: { voice?: string; id?: string } | null | undefined): boolean {
@@ -485,11 +469,16 @@ export function profileOf(settings: AgentSettings, id: string): AgentProfile {
 }
 
 /**
- * Merge one agent's profile (an undefined field in the patch = clear that override). When all
- * fields are cleared, the whole entry is deleted, no empty shells accumulating in the settings
- * file.
+ * Merge one agent's profile (an undefined field in the patch = clear that override).
+ * Built-in roles persist overrides in setting.yaml; external agents persist to their own
+ * `agents/{id}/agent.json` through the external store. When all fields are cleared, no empty
+ * shell accumulates.
  */
 export function updateAgentProfile(id: string, patch: Partial<AgentProfile>): void {
+  if (!isBuiltinAgentId(id)) {
+    void patchExternalAgentProfile(id, patch)
+    return
+  }
   const cur = loadAgentSettings()
   const next: AgentProfile = { ...cur.profiles?.[id], ...patch }
   const hasAny = Object.values(next).some((v) => v !== undefined)
@@ -502,23 +491,36 @@ export function updateAgentProfile(id: string, patch: Partial<AgentProfile>): vo
 /**
  * Restore the whole entry to default (delete all this agent's overrides).
  *
- * **The external agent's base must be kept**: `external` and `baseRole` are not "settings the
- * user changed", but the very way it exists as an external agent (capability surface / prompt base
- * both follow baseRole). If restore-default wiped these two too, it would regress from "external
- * agent" to a profile with no origin — the single-agent settings page's "restore default" button
- * therefore clears overrides only, not the base.
+ * Built-in roles drop their setting.yaml entry (tutor falls back to the default strategy).
+ * External agents live in agent.json: reset clears overrides but keeps identity and baseRole.
  */
+/**
+ * Save one agent's prompt-file order/disable tables. Built-in roles persist in setting.yaml;
+ * external agents keep per-layer file names in their own `agents/{id}/agent.json`.
+ */
+export function updateAgentPromptFiles(id: string, next: PromptFileSettings): void {
+  if (isBuiltinAgentId(id)) {
+    const cur = loadAgentSettings()
+    saveAgentSettings({ ...cur, promptFiles: next })
+    return
+  }
+  const typed = id as AgentProfileId
+  void updateExternalAgentPromptFiles(id, {
+    order: next.order?.[typed],
+    disabled: next.disabled?.[typed],
+  })
+}
+
 export function resetAgentProfile(id: string): void {
+  if (!isBuiltinAgentId(id)) {
+    resetExternalAgentProfile(id)
+    return
+  }
   const cur = loadAgentSettings()
   const old = cur.profiles?.[id]
   if (!old) return
   const profiles: Record<string, AgentProfile> = { ...(cur.profiles ?? {}) }
-  const base: AgentProfile = {
-    ...(old.external ? { external: true } : {}),
-    ...(old.baseRole ? { baseRole: old.baseRole } : {}),
-  }
-  if (Object.keys(base).length) profiles[id] = base
-  else delete profiles[id]
+  delete profiles[id]
   saveAgentSettings({ ...cur, profiles })
 }
 
@@ -539,16 +541,6 @@ export function resolveAgentGlobal(
     model: profile.model?.trim() || undefined,
   })
   return { ...g, effort: profile.effort ?? g.effort }
-}
-
-/**
- * The sandbox base for chat-only roles: work / chat / agent / relay / web, plus top-level
- * compact / fetch; schedule and other domain capability live in work.
- * The capability surface is likewise fixed by architecture, not addable or removable.
- */
-/** Built-in role roster judgment (external agents are not here) */
-export function isBuiltinAgentId(id: string): id is AgentProfileId {
-  return (AGENT_ROLE_IDS as readonly string[]).includes(id)
 }
 
 /**

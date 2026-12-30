@@ -61,4 +61,45 @@ describe('PromptFilesView', () => {
     })
     host.remove()
   })
+
+  it('点击提示词项原地展开内容，不打开独立页面', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const onOpenFile = vi.fn()
+    act(() => {
+      root.render(
+        createElement(PromptFilesView, {
+          agentId: 'tutor',
+          settings: DEFAULT_PROMPT_FILE_SETTINGS,
+          onChange: vi.fn(),
+          onOpenFile,
+        }),
+      )
+    })
+    const files = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).filter((f) => !f.inline)
+    const row = host.querySelector('[data-prompt-file-row]') as HTMLElement
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('[data-prompt-file-content]')).toBeNull()
+
+    act(() => {
+      row.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    expect(onOpenFile).not.toHaveBeenCalled()
+    expect(row.getAttribute('aria-expanded')).toBe('true')
+    const content = host.querySelector('[data-prompt-file-content]')
+    expect(content).not.toBeNull()
+    expect(content?.textContent).toContain(files[0].content.trim().slice(0, 30))
+
+    act(() => {
+      row.dispatchEvent(new window.MouseEvent('click', { bubbles: true }))
+    })
+    expect(host.querySelector('[data-prompt-file-content]')).toBeNull()
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
 })

@@ -15,7 +15,9 @@ export function useGroupDefaultOpen(
   activeAgentTab: AgentTabRef | null,
   activeAgentTabId: string | null,
 ): [boolean, (open: boolean) => void] {
-  const [groupOpen, setGroupOpen] = useState(() => activeAgentTab?.kind !== 'work')
+  // An open direct conversation tab (private/group-used) keeps its chat visible on reload;
+  // otherwise entering the agent page defaults to group chat (work tabs stay on work).
+  const [groupOpen, setGroupOpen] = useState(() => activeAgentTab?.kind !== 'work' && activeAgentTab?.kind !== 'conv')
   const lastAgentTabIdRef = useRef(activeAgentTabId)
   useEffect(() => {
     if (lastAgentTabIdRef.current === activeAgentTabId) return

@@ -1,16 +1,18 @@
 /**
  * Prompt file runtime: assembles the system prompt from 'built-in read-only sections + external
- * files the user explicitly added to the current agent', in the order set on the settings page.
+ * files', in the order set on the settings page.
  *
- * External files are only a candidate pool: shared files live in `prompts/`, agent-specific
- * files in `agents/{id}/prompts/`; a file enters a layer only if it appears in that layer's
- * order array for the agent. New files are not applied automatically.
+ * Shared files (`prompts/`) remain an opt-in candidate pool: they enter a layer only if listed
+ * in that layer's order for the agent. For an external agent, prompt files under its own
+ * `agents/{id}/prompts/` are part of the agent itself and auto-apply in file order; the user
+ * only adjusts their order / disables them in agent.json.
  *
  * Current settings and the external file pool are re-read on every call, with no module-level
  * cache: reordering, enabling/disabling, or editing an xml on the local files page takes effect
  * on the next turn.
  */
 import type { AgentProfileId, AgentPrompt } from '../../agent/agentProfile'
+import { isBuiltinAgentId } from '../../agent/agentSchema'
 import type { PromptFileSettings, PromptFileLayer } from '../../agent/promptFiles'
 import { getExternalPromptFiles, type PromptFileScope } from '../../agent/promptFileStore'
 import { getAgentPromptSections } from './promptSections'
@@ -160,11 +162,21 @@ export function listPromptFiles(
       }
     }
   }
-  // Built-in sections must be present; ones not listed in order are filled in by default order. External files are not filled in.
+  // Built-in sections must be present; ones not listed in order are filled in by default order.
   for (const part of builtin) {
     if (byId.has(part.id)) {
       ordered.push(part)
       byId.delete(part.id)
+    }
+  }
+  // An external agent's own prompt files are part of its directory contract: auto-apply any file
+  // under agents/{id}/prompts/ that is not listed in order yet (the user orders/disables them).
+  if (!isBuiltinAgentId(agent)) {
+    for (const part of external) {
+      if (part.agentId === agent && byId.has(part.id)) {
+        ordered.push(part)
+        byId.delete(part.id)
+      }
     }
   }
   // Entity-specific prompts are not files: they do not take part in order / disabled, and are appended straight to the end of this layer.

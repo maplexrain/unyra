@@ -242,7 +242,7 @@ async function sendPrivateMessage(
     holder.convId = conv.id
     holder.roleId = roleId
     holder.roleName = memberNameOf(agents, roleId, conv.voice) || t('Unknown member')
-    holder.goalId = conv.goalId
+    holder.goalId = conv.goalId ?? ''
     return next
   })
   if (!updated || !holder.convId) {

@@ -31,12 +31,12 @@ import UserMenu from '../../user/UserMenu'
 import SponsorButton from '../../sponsor/SponsorButton'
 import UpdateButton from '../../update/UpdateButton'
 import NoticeButton from '../../notice/NoticeButton'
-import LanButton from '../../lan/LanButton'
 import WindowControls from '../../WindowControls'
 import Logo from '../../Logo'
 import { RecentRow } from '../explorer/sections'
 import { DocTypeIcon, WebTabTypeIcon } from '../docTypes'
 import { PluginButton } from '../../plugins/PluginButton'
+import TutorialButton from './TutorialButton'
 import { t } from '../../../i18n'
 
 export function Topbar({
@@ -47,7 +47,6 @@ export function Topbar({
   onOpenUsage,
   onOpenUpdate,
   onOpenNotice,
-  onOpenLan,
   onOpenPluginPage,
   onToast: _onToast,
   schedule: _schedule,
@@ -90,8 +89,6 @@ export function Topbar({
   onOpenUpdate: () => void
   /** Open the announcement dialog (rendered by App, rationale in components/notice/NoticeDialog). */
   onOpenNotice: () => void
-  /** Open the LAN interconnection transfer dialog. */
-  onOpenLan?: () => void
   /** Top-bar plugin entry: open the plugin's own registered config page. */
   onOpenPluginPage?: (pluginId: string, pageId?: string) => void
   /** The top bar's 'not ready yet' buttons explain a line here, instead of doing nothing when clicked. */
@@ -128,7 +125,7 @@ export function Topbar({
         pointer-events-none guarantees it eats no clicks — it is light, not a control.
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
-      {/* Three blocks: left 300px identity area (logo and button group at either end) / middle tabs by content width / right side shrinks to content. */}
+      {/* Three blocks: left identity area (logo and button group at either end) / middle tabs by content width / right side shrinks to content. */}
       <div className="flex w-[clamp(188px,20vw,300px)] shrink-0 items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
@@ -219,6 +216,8 @@ export function Topbar({
         )}
         {/* Tools entry: screenshot, schedule and calculator are integrated here. */}
         {tools}
+        {/* Tutorial entry: opens the official tutorial site in an in-app web tab. */}
+        <TutorialButton />
         <UserMenu
           user={user}
           onOpenUser={onOpenUser}
@@ -275,9 +274,7 @@ export function Topbar({
             removed entirely, the spot goes to the announcement). The button subscribes to announcement
             state itself and draws its own unread dot (see components/notice/NoticeButton) — this top-bar
             layer stays purely presentational. */}
-        {/* LAN interconnection transfer: phone scan-code direct connect and file transfer by intent. */}
-        <LanButton onOpen={onOpenLan || (() => {})} />
-
+        {/* LAN interconnection transfer moved into the tools hover menu (see ToolsButton). */}
         <NoticeButton onOpen={onOpenNotice} />
 
 

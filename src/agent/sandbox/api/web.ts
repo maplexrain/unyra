@@ -7,13 +7,16 @@
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
+import type { ApiModuleContext } from '../core/contract'
+import { legacyApiModuleContext } from '../../executeApi/services'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** Network domain: fetch / web.fetch / web.search */
-export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+export function installWebModule(ctx: ApiModuleContext): void {
+  const web = ctx.service<NonNullable<SandboxOptions['web']>>('web')
+  const { api, log } = ctx
   // Web search and page fetch (based on the official DeepSeek Search API and Fetch API)
-  if (opts.web) {
-    const web = opts.web
+  if (web) {
     const fetchOne = async (item: unknown, fallbackTimeoutMs?: number): Promise<unknown> => {
       let url = ''
       let timeoutMs = fallbackTimeoutMs
@@ -140,4 +143,9 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
       )
     }
   }
+}
+
+/** Compatibility wrapper for existing callers/tests. */
+export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
+  installWebModule(legacyApiModuleContext(api, opts, log))
 }

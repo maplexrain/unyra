@@ -213,7 +213,9 @@ export interface ChannelMessage {
   mention?: ChannelPeer
   /** This turn's delivery record (carried on work delivery / role channel forward; shown under the bubble) */
   delivery?: DeliveryRecord
-  /** Owning learning goal (groups split by goal; other channels may omit it) */
+  /** Owning group chat (groups are independent entities; other channels may omit it) */
+  groupId?: string
+  /** Owning learning goal mirrored from the bound group chat when the group has one */
   goalId?: string
   /**
    * Group thread index, strictly `channelId>messageId` (channelId = `group:<goalId>`, messageId =
@@ -577,14 +579,20 @@ export interface MessageQuote {
 }
 
 /**
- * One conversation. The owning unit is the **learning goal**, not the node: all nodes under a
- * goal share one context, and switching nodes does not switch the conversation — the Agent thus
- * knows 'what was just discussed in another node of this goal', and the system prompt can stay
- * stable at goal level (prefix cache is not invalidated wholesale on node switch).
+ * One Agent conversation. It belongs to an Agent entity and optionally binds a group chat / goal:
+ * - unassociated private chat: neither groupId nor goalId
+ * - independent group chat session: groupId only
+ * - goal group chat session: both groupId and goalId (mirrored from the bound group)
+ *
+ * A conversation owns one model context shared by private and group channels; rendering filters
+ * channel messages separately. Nodes never switch the conversation.
  */
 export interface Conversation {
   id: string
-  goalId: string
+  /** Bound goal (optional; only conversations of a goal-bound group carry it) */
+  goalId?: string
+  /** Bound group chat (optional; unique per agentId + groupId) */
+  groupId?: string
   /**
    * Which voice this conversation belongs to (team role in the agent team, see agent/agentProfile):
    * dispatcher / author / designer / researcher / maintainer conversations are identified here;

@@ -14,7 +14,7 @@
  * did not match the tools menu; the problem was all in this timing.
  */
 import { useEffect, useSyncExternalStore } from 'react'
-import { Puzzle, Settings2 } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import { useHoverMenu } from '../../lib/hoverMenu'
 import {
   enabledPlugins,
@@ -38,6 +38,24 @@ function usePlugins(): number {
 
 function initial(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || 'P'
+}
+
+/**
+ * Top-bar plugin glyph, redrawn for this button (not a stock icon): a rounded module with one
+ * round tab on top and one inward notch on the right, i.e. a piece that plugs into a socket.
+ */
+function PluginGlyph({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+      <path
+        d="M4.6 4.6h1.5a1.9 1.9 0 0 1 3.8 0h1.5a2.1 2.1 0 0 1 2.1 2.1v.8a1.7 1.7 0 0 0 0 3.4v.2a2.1 2.1 0 0 1-2.1 2.1H4.6a2.1 2.1 0 0 1-2.1-2.1V6.7a2.1 2.1 0 0 1 2.1-2.1Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
 }
 
 function PluginRow({ plugin, onOpen }: { plugin: PluginStatus; onOpen: () => void }) {
@@ -105,9 +123,9 @@ export function PluginButton({
         aria-haspopup="menu"
         aria-expanded={open}
         {...buttonProps}
-        className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
       >
-        <Puzzle size={14} />
+        <PluginGlyph size={15} />
         <span className="text-[11px]">{t('Plugins')}</span>
       </button>
 

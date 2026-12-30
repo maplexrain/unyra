@@ -44,6 +44,11 @@ const dict: Record<string, string> = {
   'Work discussion': '工作商量',
   'Capability handoff': '能力转交',
   'Work delivery': '工作交付',
+  'This agent': '本智能体',
+  'New prompt': '新建提示词',
+  'Prompt files': '提示词文件',
+  'Failed to add shared prompt; try again': '添加公共提示词失败，请重试',
+  'Failed to create prompt; try again': '新建提示词失败，请重试',
 }
 
 export default dict

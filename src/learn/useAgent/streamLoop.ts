@@ -17,7 +17,7 @@ import type { AgentRunTarget } from '../agent/sandboxOps'
 import { applyEvent, applyEventBatch } from '../agent/events'
 import { toChatHistory } from '../agent/history'
 import { loadImagesById, loadImagesFor } from '../images'
-import { handoffPendingFor } from '../web/browserControl'
+import { handoffPendingFor, userControlFor } from '../web/browserControl'
 import { interactivePendingFor } from '../interactive/runtime'
 import type { StreamingSlot } from './slots'
 import { createStreamingPublisher } from './streamingPublisher'
@@ -157,7 +157,10 @@ export async function runTurnLoop(io: {
        * A browser handoff parks this run: the page is in the person's hands, so the loop stops before
        * the next hop instead of running on with nobody able to answer. Continue resumes it.
        */
-      pauseRequested: () => handoffPendingFor(target.conversationId) || interactivePendingFor(target.conversationId),
+      pauseRequested: () =>
+        handoffPendingFor(target.conversationId) ||
+        userControlFor(target.conversationId, target.goalId) ||
+        interactivePendingFor(target.conversationId),
       onEvent: (e) => {
         if (e.type === 'text' || e.type === 'thinking') {
           pendingDeltas.push(e)
