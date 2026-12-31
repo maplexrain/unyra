@@ -1,14 +1,13 @@
 /**
- * Identity block of the group chat header: card-style multi-agent avatars + editable group
- * name + idle member avatars. Split out of GroupChatPanel; the rename state lives only here,
- * the panel owns just the message stream.
+ * Identity block of the group chat header: card-style multi-agent avatars + editable group name.
+ * The right edge holds the working-status stack (only while agents are running) and the group
+ * settings trigger; idle member avatars are no longer crowded into the header.
  */
 import { useState } from 'react'
-import { MessageSquare, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { t } from '../../../i18n'
-import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { GroupAvatarStack } from '../../learn/agent-team/GroupAvatarStack'
-import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
+import { GroupSettingsGlyph } from '../../learn/agent-team/GroupChatGlyphs'
 import type { GroupChatAgent } from './GroupChatPanel'
 import { WorkingAgentStack } from './WorkingAgentStack'
 
@@ -17,11 +16,13 @@ export function GroupChatTitle({
   groupName,
   onRenameGroup,
   workingAgents,
+  onOpenSettings,
 }: {
   agents: GroupChatAgent[]
   groupName?: string
   onRenameGroup?: (name: string) => void
   workingAgents: GroupChatAgent[]
+  onOpenSettings?: () => void
 }) {
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
@@ -86,33 +87,17 @@ export function GroupChatTitle({
           ) : null}
         </div>
       </div>
-      {workingAgents.length ? (
-        <WorkingAgentStack agents={workingAgents} />
-      ) : (
-        <div className="flex -space-x-2">
-          {agents.slice(0, 5).map((agent) => {
-            const meta = AGENT_ROSTER_META[agent.id]
-            return (
-              <span
-                key={agent.id}
-                title={agent.name}
-                className={
-                  'flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border ' +
-                  (meta?.avatarClass ?? 'border-line/70 bg-line/45 text-ink-soft')
-                }
-              >
-                <AgentAvatarGlyph
-                  avatarId={agent.avatarId}
-                  fallback={meta?.fallbackIcon ?? MessageSquare}
-                  size={15}
-                  imgSize={28}
-                  imgClassName="h-7 w-7 rounded-full"
-                />
-              </span>
-            )
-          })}
-        </div>
-      )}
+      {workingAgents.length ? <WorkingAgentStack agents={workingAgents} /> : null}
+      <button
+        type="button"
+        data-group-settings-button
+        onClick={onOpenSettings}
+        aria-label={t('Group settings')}
+        title={t('Group settings')}
+        className="pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-soft transition hover:bg-line/40 hover:text-ink active:scale-95"
+      >
+        <GroupSettingsGlyph size={17} />
+      </button>
     </>
   )
 }

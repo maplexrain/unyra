@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { t } from '../../../i18n'
 import { GroupAvatarStack, type GroupAvatarAgent } from './GroupAvatarStack'
+import { GroupChatGlyph } from './GroupChatGlyphs'
 import type { RosterGroupChat } from './rosterGroupTypes'
 
 export function RosterGroupEntries({
@@ -57,6 +58,9 @@ export function RosterGroupEntries({
             }
           >
             <GroupAvatarStack agents={agents} size={22} />
+            <span data-group-chat-glyph className="flex shrink-0 text-seal/80">
+              <GroupChatGlyph size={11} />
+            </span>
             <span className="max-w-[160px] truncate font-medium">{group.name}</span>
           </button>
         ))}
@@ -117,6 +121,9 @@ export function RosterGroupEntries({
           <GroupAvatarStack agents={agents} size={60} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1">
+              <span data-group-chat-glyph className="flex shrink-0 text-seal/80">
+                <GroupChatGlyph size={12} />
+              </span>
               {renamingId === group.id ? (
                 <input
                   autoFocus

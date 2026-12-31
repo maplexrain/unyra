@@ -47,11 +47,11 @@ import { useScrollFollow } from './useScrollFollow'
 import { mentionedAgentsOf } from './groupMentions'
 import { userMentionNames } from './mentionNames'
 import { agentMatchesMentionQuery, isMentionAcceptKey } from './agentMentionMatch'
-import { GroupThreadHeader } from './GroupThreadHeader'
 import { useGroupComposerPushToTalk, useGroupVoiceSink } from './useGroupComposerVoice'
 import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
-import { GroupChatTitle } from './GroupChatTitle'
+import type { GroupChatInfo } from './GroupSettingsDrawer'
+import { GroupChatHeader } from './GroupChatHeader'
 import { GroupChatEmptyState } from './GroupChatEmptyState'
 import { GroupDelegationNotice, GroupDispatchingNotice } from './GroupDelegationNotice'
 import { useDispatchAutoOnNewDraft } from './useDispatchAutoOnNewDraft'
@@ -104,6 +104,7 @@ export function GroupChatPanel({
   messages,
   agents,
   groupName,
+  groupInfo,
   onRenameGroup,
   onDeleteMessage,
   disabledReason,
@@ -132,6 +133,8 @@ export function GroupChatPanel({
   agents: GroupChatAgent[]
   /** The current target's own group name; defaults to "group chat" */
   groupName?: string
+  /** Group settings sidebar data: created date, bound goal title and member ids */
+  groupInfo?: GroupChatInfo
   onRenameGroup?: (name: string) => void
   /** Right-click → Delete: remove historical message from the visible list only (never touches context) */
   onDeleteMessage?: (m: ChannelMessage) => void
@@ -657,32 +660,22 @@ export function GroupChatPanel({
   return (
     <DeliveryPreviewScopeProvider active={composerActive}>
     <div data-chat-panel className="relative flex h-full min-h-0 flex-col">
-      <div
-        data-group-chat-header
-        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-4 py-3"
-      >
-        {threadRoot ? (
-          <GroupThreadHeader
-            threadId={threadId ?? undefined}
-            rootName={nameOfPeer(threadRoot, agents)}
-            commentCount={threadComments.length}
-            workingAgents={workingAgents}
-            onBack={() => {
-              setThreadRootId(null)
-              setError('')
-            }}
-          />
-        ) : (
-          <>
-            <GroupChatTitle
-              agents={agents}
-              groupName={groupName}
-              onRenameGroup={onRenameGroup}
-              workingAgents={workingAgents}
-            />
-          </>
-        )}
-      </div>
+      <GroupChatHeader
+        key={resetKey}
+        threadRoot={threadRoot}
+        threadId={threadId ?? undefined}
+        rootName={threadRoot ? nameOfPeer(threadRoot, agents) : ''}
+        commentCount={threadComments.length}
+        workingAgents={workingAgents}
+        agents={agents}
+        groupName={groupName}
+        onRenameGroup={onRenameGroup}
+        groupInfo={groupInfo}
+        onBack={() => {
+          setThreadRootId(null)
+          setError('')
+        }}
+      />
 
       <div className="relative min-h-0 flex-1">
         <div className="chat-list-mask h-full" style={maskStyle}>

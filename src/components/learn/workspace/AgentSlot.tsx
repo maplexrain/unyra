@@ -845,6 +845,11 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 messages={groupMessagesWithPages}
                 agents={groupAgents}
                 groupName={groupBridge.groupName}
+                groupInfo={{
+                  createdAt: groupBridge.groupRecord?.createdAt ?? null,
+                  boundGoalTitle: activeGroupGoalId ? goalTitleOf(activeGroupGoalId) || null : null,
+                  memberIds: groupBridge.groupRecord?.agentIds ?? null,
+                }}
                 onRenameGroup={(name) => { if (activeGroupId) handleRenameGroup(activeGroupId, name) }}
                 onDeleteMessage={(m) => {
                   // Context is never touched: this only removes the row from the visible group feed

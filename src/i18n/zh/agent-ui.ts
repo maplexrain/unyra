@@ -625,6 +625,14 @@ const dict: Record<string, string> = {
   'Conversations': '会话',
   'Switch private chat session': '切换私聊会话',
   'No conversations yet': '暂无会话',
+  /* ---------- Group chat settings sidebar ---------- */
+  'Group settings': '群聊设置',
+  'Close group settings': '关闭群聊设置',
+  'Group created': '创建日期',
+  'Bound goal': '绑定目标',
+  'No bound goal': '未绑定目标',
+  'Members': '成员',
+  'No members yet': '暂无成员',
 }
 
 export default dict
