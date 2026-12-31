@@ -1,35 +1,30 @@
 /**
- * Runtime recoloring of the app icon (window / taskbar / Alt-Tab / tray): swap the design source
- * logo.svg's default seal red for the current theme's accent color, rasterize it, and hand it to the
- * main process `setAppIcon`.
+ * Runtime rendering of the app icon (window / taskbar / Alt-Tab / tray): rasterize the design
+ * source logo.svg on a canvas, recolor its silhouette with the current theme's accent color,
+ * and hand the result to the main process `setAppIcon`.
  *
- * The taskbar / tray version needs a rounded backing plate under the mark (on a dark taskbar a
- * transparent background blurs into a blob); the plate follows the current theme's paper color. The
- * geometry matches scripts/make-icons.cjs' logo-badge.png, so the startup static image and the
- * recolored runtime image do not jump. The macOS menu-bar tray is a template image and the dock keeps
- * the brand original, so no backing plate there.
+ * The source is a fixed-color illustration; here its alpha silhouette is composited with `source-in`
+ * accent ink so the shell icon follows the theme like the in-app mark. The taskbar / tray backing
+ * plate also follows the current theme's paper color (on a dark taskbar a transparent background
+ * blurs into a blob). The geometry matches scripts/make-icons.cjs' logo-badge.png, so the startup
+ * static image and the rendered runtime image do not jump. The macOS menu-bar tray is a template
+ * image and the dock keeps the brand original, so no backing plate there.
  *
- * Why this detour: the main process has no DOM, and nativeImage cannot parse SVG, yet the shell icon
- * must follow the theme. The split is — the main process reads the SVG original back from dist (public
- * in dev), **replaces #A23A24 with the accent color**, here it is drawn into a canvas and exported as
- * a PNG data URL back (data: URLs do not pollute the canvas, toDataURL is not rejected). The design
- * source stays a single public/logo.svg (npm run icons also generates brand images, plated tray
- * images and installer icons from it).
+ * Why this detour: the main process has no DOM, and nativeImage cannot parse SVG, so the main
+ * process reads the SVG original back from dist (public in dev), this renderer draws it into a
+ * canvas and exports a PNG data URL back (data: URLs do not pollute the canvas, toDataURL is not
+ * rejected). The design source stays a single public/logo.svg (npm run icons also generates brand
+ * images, plated tray images and installer icons from it).
  *
- * One swap is enough: every gradient in the mark uses currentColor as ink, tuned by color-mix, and
- * currentColor comes from the root node's single `color="#A23A24"` — the string replacement hits it,
- * and the whole mark (all four gradients) recolors together. So the default value in the design source
- * must be written verbatim as #A23A24; changing it breaks this chain.
- *
- * Best effort: if any step fails (SVG unreadable, canvas unavailable, main process unavailable), it
- * silently gives up and the taskbar stays on the startup `logo-badge.png` (seal red + default paper
- * plate) — icon color is a nice-to-have, not worth interrupting anyone for. Results for the same
- * accent color are cached by color; theme toggling back and forth does not redraw.
+ * Best effort: if any step fails (SVG unreadable, canvas unavailable, main process unavailable),
+ * it silently gives up and the taskbar stays on the startup `logo-badge.png` (fixed artwork on the
+ * default paper plate). Results are cached by accent + plate; theme toggling back and forth does
+ * not redraw unchanged colors.
  */
 import { isElectron, native } from './native'
 
 let logoSource: Promise<string> | null = null
-const tinted = new Map<string, Promise<string>>()
+const rendered = new Map<string, Promise<string>>()
 
 /** Normal tray icon painted for the current theme; the unread red dot overlays on top, and it can be repainted on theme change */
 let normalIconDataUrl: string | null = null
@@ -56,13 +51,13 @@ const LOGO_SCALE = 1
 /** Backing-plate color of the static badge at startup: paper color of the default light theme, overwritten at runtime by the current theme. */
 const DEFAULT_PLATE = '#f5f2eb'
 
-function tintedIcon(color: string, plate: string): Promise<string> {
+function renderedIcon(color: string, plate: string): Promise<string> {
   const cacheKey = color + '|' + plate
-  const hit = tinted.get(cacheKey)
+  const hit = rendered.get(cacheKey)
   if (hit) return hit
   const job = (async () => {
     const raw = (logoSource ??= native().window.logoSource())
-    const source = (await raw).replace(/#A23A24/gi, color)
+    const source = await raw
     const image = new Image()
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source)
     await image.decode()
@@ -70,12 +65,46 @@ function tintedIcon(color: string, plate: string): Promise<string> {
     canvas.width = canvas.height = ICON_PX
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('Canvas 2D context is unavailable')
+    const side = ICON_PX * LOGO_SCALE
+    const off = (ICON_PX - side) / 2
+    // Draw the source to a temp canvas, recolor the opaque silhouette with the accent, and measure
+    // the ink bounding box so the mark centers independently of the SVG's transparent padding.
+    const art = document.createElement('canvas')
+    art.width = art.height = ICON_PX
+    const actx = art.getContext('2d')
+    if (actx) {
+      actx.drawImage(image, off, off, side, side)
+      actx.globalCompositeOperation = 'source-in'
+      actx.fillStyle = color
+      actx.fillRect(0, 0, ICON_PX, ICON_PX)
+    }
+    let dx = 0
+    let dy = 0
+    if (actx) {
+      try {
+        const px = actx.getImageData(0, 0, ICON_PX, ICON_PX).data
+        let minX = ICON_PX, minY = ICON_PX, maxX = -1, maxY = -1
+        for (let y = 0; y < ICON_PX; y++) {
+          for (let x = 0; x < ICON_PX; x++) {
+            if (px[(y * ICON_PX + x) * 4 + 3] > 8) {
+              if (x < minX) minX = x
+              if (x > maxX) maxX = x
+              if (y < minY) minY = y
+              if (y > maxY) maxY = y
+            }
+          }
+        }
+        if (maxX >= 0) {
+          dx = Math.round((ICON_PX - (maxX - minX + 1)) / 2 - minX)
+          dy = Math.round((ICON_PX - (maxY - minY + 1)) / 2 - minY)
+        }
+      } catch {
+        // If pixels cannot be read (very rare), keep the original position; at least the plate remains
+      }
+    }
     /*
      * The taskbar / tray carries a rounded backing plate: the plate follows the current theme's paper
      * color (not a fixed white), so it does not flash a white block in the taskbar under a dark theme.
-     * After the mark fills the canvas, it is centered by the bounding box of the **visible ink** — the
-     * SVG canvas itself is asymmetrically padded vertically, so drawing it directly would sit low.
-     *
      * macOS skips the plate: the status-bar tray icon is a template image, and a plate would become a
      * color block that does not invert with system light/dark; the dock also keeps the brand original
      * (main process applyIcon only touches the dock on darwin).
@@ -85,57 +114,18 @@ function tintedIcon(color: string, plate: string): Promise<string> {
       ctx.roundRect(0, 0, ICON_PX, ICON_PX, PLATE_RADIUS)
       ctx.fillStyle = plate
       ctx.fill()
-      const side = ICON_PX * LOGO_SCALE
-      const off = (ICON_PX - side) / 2
-      // First draw to a temp canvas to measure alpha, then translate the whole block (including transparent edges) to center by the ink bounding box
-      const art = document.createElement('canvas')
-      art.width = art.height = ICON_PX
-      const actx = art.getContext('2d')
-      if (actx) {
-        actx.drawImage(image, off, off, side, side)
-        try {
-          const px = actx.getImageData(0, 0, ICON_PX, ICON_PX).data
-          let minX = ICON_PX, minY = ICON_PX, maxX = -1, maxY = -1
-          for (let y = 0; y < ICON_PX; y++) {
-            for (let x = 0; x < ICON_PX; x++) {
-              if (px[(y * ICON_PX + x) * 4 + 3] > 8) {
-                if (x < minX) minX = x
-                if (x > maxX) maxX = x
-                if (y < minY) minY = y
-                if (y > maxY) maxY = y
-              }
-            }
-          }
-          if (maxX >= 0) {
-            const dx = Math.round((ICON_PX - (maxX - minX + 1)) / 2 - minX)
-            const dy = Math.round((ICON_PX - (maxY - minY + 1)) / 2 - minY)
-            ctx.drawImage(art, dx, dy)
-          } else {
-            ctx.drawImage(image, off, off, side, side)
-          }
-        } catch {
-          // If pixels cannot be read (very rare), fall back to the original position; at least the plate remains
-          ctx.drawImage(image, off, off, side, side)
-        }
-      } else {
-        ctx.drawImage(image, off, off, side, side)
-      }
+    }
+    if (actx) {
+      ctx.drawImage(art, dx, dy)
     } else {
-      /*
-       * The target rectangle must be given in full. The design source is a **square** canvas
-       * (512×512); when only (0, 0) is written, the browser draws onto the canvas at the **intrinsic
-       * size**, leaving only the top-left piece of the 64×64 canvas — so the tray shows a small
-       * fragment (same for the taskbar). Supplying all four parameters makes it independent of the
-       * SVG's own size: fill the canvas however big it is, and changing ICON_PX later cannot go wrong
-       * again.
-       */
-      ctx.drawImage(image, 0, 0, ICON_PX, ICON_PX)
+      // No temp context: draw the source directly so something still renders (uncolored)
+      ctx.drawImage(image, off, off, side, side)
     }
     return canvas.toDataURL('image/png')
   })()
-  // A failed recolor is not cached: it may be that startup was too early (SVG not yet readable), so retry next time
-  job.catch(() => tinted.delete(cacheKey))
-  tinted.set(cacheKey, job)
+  // A failed render is not cached: it may be that startup was too early (SVG not yet readable), so retry next time
+  job.catch(() => rendered.delete(cacheKey))
+  rendered.set(cacheKey, job)
   return job
 }
 
@@ -201,7 +191,7 @@ export async function syncTrayUnread(state: TrayUnreadState | null): Promise<voi
 export async function syncAppIcon(color: string, plate = DEFAULT_PLATE): Promise<void> {
   if (!isElectron()) return
   try {
-    const dataUrl = await tintedIcon(color, plate)
+    const dataUrl = await renderedIcon(color, plate)
     normalIconDataUrl = dataUrl
     await native().window.setAppIcon(dataUrl)
     if (trayUnread) await applyTrayUnread(trayUnread)

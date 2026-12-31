@@ -33,8 +33,8 @@ import { DEFAULT_AGENT_SETTINGS } from '../src/agent/settings'
 
 function firstRoleFile() {
   const files = listPromptFiles('tutor', 'role', DEFAULT_AGENT_SETTINGS.promptFiles)
-  // The capability self-description section has one <my_capabilities> block; the per-entry TOC rendering assertion targets the base multi-section file
-  const file = files.find((item) => item.id.endsWith('-base')) ?? files[0]
+  // The generic execution base is the multi-section role file (agent_common / speaking style / collaboration / channels / agent rules)
+  const file = files.find((item) => item.id === 'tutor-base') ?? files[0]
   expect(file).toBeTruthy()
   return file
 }

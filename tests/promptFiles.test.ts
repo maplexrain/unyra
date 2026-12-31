@@ -96,33 +96,52 @@ describe('提示词文件装配', () => {
     expect(buildPromptFileSystem('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)).not.toContain('EXTERNAL-CONTENT')
   })
 
-  it('外部智能体只有共享执行基座，不继承基座 role 的角色分工', () => {
+  it('外部智能体 role 层只有通用执行基座，不包含任何学习执行基座', () => {
     const externalId = '新智能体' as never
     const listed = listPromptFiles(externalId, 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     expect(listed.map((file) => file.id)).toEqual([`${externalId}-base`])
-    // External agents have no built-in division plane: base shares the tutor's static "execution base" file, followed only by the compaction tail (capability self-description is built-in-role only)
+    // External agents share the tutor's generic execution base byte-for-byte: project role-work
+    // architecture is generic, with no learning base, no API quick reference, no capability
+    // self-description, no role division, and no compaction rules.
     const tutorBase = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).find((file) => file.id === 'tutor-base')!
-    expect(listed[0]?.content.startsWith(tutorBase.content)).toBe(true)
-    expect(listed[0]?.content).toContain('<compaction_rules>')
+    expect(listed[0]?.content).toBe(tutorBase.content)
+    expect(listed[0]?.content).toContain('<agent_common>')
+    expect(listed[0]?.content).toContain('<speaking_style>')
+    expect(listed[0]?.content).toContain('<collaboration_rules>')
+    expect(listed[0]?.content).toContain('<channel_rules>')
+    expect(listed[0]?.content).toContain('<agent_rules>')
+    expect(listed[0]?.content).not.toContain('<learning_rules>')
+    expect(listed[0]?.content).not.toContain('<compaction_rules>')
+    expect(listed[0]?.content).not.toContain('<tool_capabilities>')
     expect(listed[0]?.content).not.toContain('角色分工')
-    // 正文里可能引用 `<my_capabilities>` 词样，但不应出现该区块本身
     expect(listed[0]?.content).not.toContain('<my_capabilities>\n')
   })
 
-  it('外部智能体 work 层只有共享执行基座', () => {
+  it('外部智能体 work 层只有通用执行基座', () => {
     const externalId = '新智能体' as never
     const listed = listPromptFiles(externalId, 'work', DEFAULT_PROMPT_FILE_SETTINGS)
     expect(listed.map((file) => file.id)).toEqual(['work-base'])
     expect(listed[0]?.content).toContain('internal working session')
+    expect(listed[0]?.content).toContain('<role>')
+    expect(listed[0]?.content).toContain('<task_rules>')
+    expect(listed[0]?.content).toContain('<delivery_rules>')
+    expect(listed[0]?.content).toContain('api.host.send')
     expect(listed[0]?.content).not.toContain('导师')
+    expect(listed[0]?.content).not.toContain('<learning_rules>')
+    expect(listed[0]?.content).not.toContain('<files_rules>')
+    expect(listed[0]?.content).not.toContain('<learning_execution_rules>')
+    expect(listed[0]?.content).not.toContain('api.node')
+    expect(listed[0]?.content).not.toContain('api.chat')
+    expect(listed[0]?.content).not.toContain('@docs/')
   })
 
   it('role 层按用户顺序注入已加入的外置文件；基座段置顶且不可停用', () => {
     const builtin = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     const base = builtin.find((file) => file.id === 'tutor-base')!
-    // The capability self-description is also pinned (cannot be disabled), but ranks after the base: the base is the cross-role cache prefix
+    const learning = builtin.find((file) => file.id === 'tutor-learning-base')!
     const caps = builtin.find((file) => file.id === 'tutor-capabilities')!
     expect(base).toMatchObject({ id: 'tutor-base', enabled: true, pinned: true })
+    expect(learning).toMatchObject({ id: 'tutor-learning-base', enabled: true, pinned: true })
     expect(caps).toMatchObject({ pinned: true })
     const settings = normalizePromptFileSettings({
       order: { tutor: { role: ['ext:补充规范.md'] } },
@@ -133,14 +152,15 @@ describe('提示词文件装配', () => {
       },
     })
     expect(buildPromptFileSystem('tutor', 'role', settings)).toBe(
-      `${base.content}\n\n${caps.content}\n\nEXTERNAL-CONTENT`,
+      `${base.content}\n\n${learning.content}\n\n${caps.content}\n\nEXTERNAL-CONTENT`,
     )
     const listed = listPromptFiles('tutor', 'role', settings)
     expect(listed[0]).toMatchObject({ id: 'tutor-base', pinned: true, enabled: true })
-    expect(listed[1]).toMatchObject({ id: 'tutor-capabilities', pinned: true, enabled: true })
-    expect(listed[2]).toMatchObject({
+    expect(listed[1]).toMatchObject({ id: 'tutor-learning-base', pinned: true, enabled: true })
+    expect(listed[2]).toMatchObject({ id: 'tutor-capabilities', pinned: true, enabled: true })
+    expect(listed[3]).toMatchObject({
       id: 'ext:补充规范.md',
-      order: 3,
+      order: 4,
       enabled: true,
       builtin: false,
       fileName: '补充规范.md',

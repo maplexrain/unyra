@@ -16,7 +16,8 @@ import {
 import { buildApi } from '../src/agent/sandbox/api'
 import type { SandboxOptions } from '../src/agent/sandbox/types'
 import { normalizeChannels } from '../src/agent/roleWork/registry'
-import { AGENT_COMMON_GUIDE } from '../src/learn/ai/agentCommonGuide'
+import { GENERIC_ROLE_AGENT_GUIDE } from '../src/learn/ai/executionBase'
+import { buildTeacherSystem } from '../src/learn/ai'
 import { AGENT_API_PLANES, WORK_FIXED_PLANE, WORK_API_PLANES } from '../src/agent/agentProfile'
 import { emptySchedule } from '../src/learn/schedule'
 import { setLiveLearnStore, setLiveLearnUpdater } from '../src/learn/store/live'
@@ -230,7 +231,8 @@ describe('api.setting sandbox surface', () => {
     for (const plane of Object.values(WORK_API_PLANES)) {
       expect(plane.groups).toContain('setting')
     }
-    expect(AGENT_COMMON_GUIDE).toContain('api.setting.set')
+    expect(GENERIC_ROLE_AGENT_GUIDE).toContain('api.setting.set')
+    expect(buildTeacherSystem()).toContain('api.setting.set')
   })
 })
 

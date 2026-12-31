@@ -6,7 +6,15 @@
  * This is prompt guidance, not a component library: the card still writes its own HTML + JS.
  */
 
-/** One-line version for the compact role quick reference. */
+/**
+ * Compact role-prompt summary. The full field contract and visual guide stay in
+ * `api.chat.send.__help()` (apiRegistry) and are loaded on demand instead of duplicated in
+ * the always-on role system prompt.
+ */
+export const INTERACTIVE_CARD_ROLE_SUMMARY =
+  '`interactive` is an optional free-form HTML action card on user / group channels only (`{ title?, description?, html, js?, access?, wait?, state? }`); it is not a second body. Design it as an action surface with theme tokens, one primary action, and visible selected/loading/success/error states; submit one complete payload with `wait:true`. Full fields, size limits and visual rules: `api.chat.send.__help()`.'
+
+/** One-line visual-quality reminder kept in compact quick references. */
 export const INTERACTIVE_VISUAL_SUMMARY =
   'Visual quality: make the card look like a finished product surface, not a form dump — one primary action, selectable tiles for choices, a styled file drop zone instead of a raw input, theme tokens only, and clear selected / loading / success / error states.'
 

@@ -821,12 +821,8 @@ body[data-theme='dark'][data-vim-command-open='true'] .cm-editor:not(.cm-focused
   -webkit-text-fill-color: currentColor !important;
 }
 
-/* App brand mark (the inline SVG in components/Logo): the whole mark uses currentColor as its only ink; the four gradients
-   are all light/dark derivatives of it (see color-mix in the component) — so the color is given here, the whole mark follows the theme when it changes,
-   and it shares the same color as the shell icon (redrawn in the current accent by lib/appIcon). */
-.moji-logo {
-  color: var(--color-seal);
-}
+/* App brand mark: components/Logo + styles/brand-logo.css use the logo silhouette as a mask
+   filled with the theme accent; shell icons follow the accent too (see lib/appIcon). */
 
 * {
   scrollbar-width: thin;

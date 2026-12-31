@@ -157,7 +157,7 @@ describe('role / work 对外一体与汇报纪律', () => {
       expect(text).toContain('Message language (hard rule)')
       expect(text).toContain('must use the language the user explicitly requested')
       // Role 沙箱没有 api.userInfo：语言规则只能引用画像消息里的 Preferred language 字段，不能引用 role 调不到的 API
-      expect(text).toContain('`Preferred language` in the learner profile')
+      expect(text).toContain('`Preferred language` in the user profile')
       expect(text).not.toContain('userInfo.get().language')
       expect(text).toContain('Explicit user requests always override the profile')
     }
@@ -289,7 +289,7 @@ describe('基座提示词硬伤修复（P0）', () => {
     const text = buildWorkSystem('tutor')
     expect(text).toContain('### Fixed groups (held by every work layer)')
     expect(text).toContain('Non-fixed groups')
-    expect(text).toContain('`api.node`')
+    expect(text).toContain('#### api.node')
   })
 
   it('role 不出现自相矛盾的示范句：不说 execution side，不用被禁的 Got it 开场', () => {
@@ -305,7 +305,9 @@ describe('基座提示词硬伤修复（P0）', () => {
     expect(text).not.toContain('res.read')
     expect(text).not.toContain('`chat.send` / `work.create`')
     expect(text).toContain('read text / data files with `api.files.read`')
-    expect(text).toContain('forgetting `await` on `api.host.send` / `api.node.create`')
+    // 通用 await 纪律已上移到通用执行基座（不再重复点名 learning API）
+    expect(text).toContain('Always await async APIs')
+    expect(text).toContain('forgetting `await` on an async call yields an empty `{}` receipt')
   })
 
   it('路径别名与 files 边界只注入 work（<files_rules>），role 公共基座不再携带', () => {

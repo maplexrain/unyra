@@ -141,11 +141,11 @@ describe('页签的身份', () => {
     expect(tabTitle(outlineGoal, () => undefined, undefined, undefined, (gid) => '目标' + gid)).toBe('目标g1 · 结构')
 
     // Built-in prompt tab keeps the raw prompt name in ref.title, but its strip label follows the active UI language
-    const prompt: TabRef = { kind: 'prompt', agentId: 'tutor', layer: 'role', fileId: 'role-base', title: 'Execution base' }
-    expect(tabTitle(prompt, () => undefined)).toBe('执行基座')
+    const prompt: TabRef = { kind: 'prompt', agentId: 'tutor', layer: 'role', fileId: 'role-base', title: 'Generic execution base' }
+    expect(tabTitle(prompt, () => undefined)).toBe('通用执行基座')
     setLocale('en')
     try {
-      expect(tabTitle(prompt, () => undefined)).toBe('Execution base')
+      expect(tabTitle(prompt, () => undefined)).toBe('Generic execution base')
     } finally {
       setLocale('zh')
     }

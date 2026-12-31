@@ -78,20 +78,28 @@ describe('协作文案不重复工具参数签名', () => {
 })
 
 describe('自由交互卡片的视觉质量门槛', () => {
-  it('role 通道指南包含完整视觉规范', () => {
-    expect(ROLE_CHANNEL_GUIDE).toContain('finished product surface')
-    expect(ROLE_CHANNEL_GUIDE).toContain('bare `<input type="file">`')
-    expect(ROLE_CHANNEL_GUIDE).toContain('ring-2 ring-seal')
+  it('role 通道指南只保留压缩摘要，完整契约与视觉规范指向 chat.send.__help()', () => {
+    expect(ROLE_CHANNEL_GUIDE).toContain('action surface')
+    expect(ROLE_CHANNEL_GUIDE).toContain('theme tokens')
+    expect(ROLE_CHANNEL_GUIDE).toContain('api.chat.send.__help()')
+    // 完整视觉规范不再常驻 role 提示词，避免与 help 文档重复
+    expect(ROLE_CHANNEL_GUIDE).not.toContain('finished product surface')
+    expect(ROLE_CHANNEL_GUIDE).not.toContain('bare `<input type="file">`')
+    expect(ROLE_CHANNEL_GUIDE).not.toContain('ring-2 ring-seal')
   })
 
-  it('chat.send 的 work 文档同步同一份视觉规范', () => {
+  it('chat.send 的 work 文档保留完整视觉规范', () => {
     expect(apiDocOf('chat.send')?.usage).toContain('finished product surface')
     expect(apiDocOf('chat.send')?.usage).toContain('one decision per card')
+    expect(apiDocOf('chat.send')?.usage).toContain('bare `<input type="file">`')
+    expect(apiDocOf('chat.send')?.usage).toContain('ring-2 ring-seal')
   })
 
-  it('role 速查表带短版视觉门槛，避免只在大段文档里出现', () => {
-    expect(ROLE_TOOL_CAPABILITIES_GUIDE).toContain('Visual quality:')
-    expect(ROLE_TOOL_CAPABILITIES_GUIDE).toContain('selectable tiles')
+  it('role 速查表不再重复视觉规范，只保留签名与 help 指针', () => {
+    expect(ROLE_TOOL_CAPABILITIES_GUIDE).not.toContain('Visual quality:')
+    expect(ROLE_TOOL_CAPABILITIES_GUIDE).not.toContain('selectable tiles')
+    expect(ROLE_TOOL_CAPABILITIES_GUIDE).toContain('api.chat.send.__help()')
+    expect(ROLE_TOOL_CAPABILITIES_GUIDE).toContain('<channel_rules>')
   })
 })
 

@@ -7,8 +7,6 @@ const fix: Record<string, string> = {
   'Thinking effort': '思考强度',
   // Execute API 行内层名（小写键）：区块标题 'Role layer'/'Work layer' 仍是 'Role 层'/'Work 层'。
   'work layer': 'work 层',
-  // 内置提示词页签标题：英文源串 'Execution base'，中文回退到「执行基座」。
-  'Execution base': '执行基座',
 }
 
 export default fix

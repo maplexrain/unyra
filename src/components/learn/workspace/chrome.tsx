@@ -9,7 +9,7 @@
  */
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, Compass, FilePlus, FolderOpen, Globe, History, Menu, Network, Sparkles, Star } from 'lucide-react'
+import { Check, Compass, FilePlus, FolderOpen, Globe, History, Sparkles, Star } from 'lucide-react'
 import type { FavoriteItem, FavoriteRef, KnowledgeNode, LearnStore } from '../../../learn/types'
 import { favoriteKey } from '../../../learn/favorites'
 import type { RecentOpen } from '../../../learn/recents'
@@ -52,12 +52,6 @@ export function Topbar({
   schedule: _schedule,
   tools,
   scheduleRinging,
-  onToggleExplorer,
-  explorerOpen = false,
-  onToggleTopology,
-  topologyOpen = false,
-  hasNewNodes = false,
-  hasActiveGoal,
   onTabsSlot,
 }: {
   /** Schedule entry (if passed separately). */
@@ -66,18 +60,6 @@ export function Topbar({
   tools?: ReactNode
   /** A schedule is ringing: the whole top bar breathes with a gradient (style: .moji-schedule-glow in styles/workspace.css). */
   scheduleRinging?: boolean
-  /** Top-bar explorer button: toggle the global floating window (Alt+R is the same action, see lib/shortcuts). */
-  onToggleExplorer?: () => void
-  /** Whether the explorer is open: when open the button stays pressed, not just a hover hint. */
-  explorerOpen?: boolean
-  /** Top-bar topology button: toggle the node-universe floating panel (same action as double-click Ctrl). */
-  onToggleTopology?: () => void
-  /** Whether the topology panel is open: when open the button stays pressed. */
-  topologyOpen?: boolean
-  /** Current goal still has unselected new nodes: the topology button shows NEW at its top-right. */
-  hasNewNodes?: boolean
-  /** Whether there is really an active goal: with no goal, the topology entry is hidden. */
-  hasActiveGoal?: boolean
   /** Mount point for the tab bar in the middle of the top bar: the focused slot portals its own tab bar here (the empty area is the tab bar). */
   onTabsSlot?: (el: HTMLDivElement | null) => void
   user: User | null
@@ -125,59 +107,11 @@ export function Topbar({
         pointer-events-none guarantees it eats no clicks — it is light, not a control.
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
-      {/* Three blocks: left identity area (logo and button group at either end) / middle tabs by content width / right side shrinks to content. */}
-      <div className="flex w-[clamp(188px,20vw,300px)] shrink-0 items-center justify-between gap-2">
+      {/* Three blocks: left identity area shrinks to the logo so tabs sit right beside it / middle tabs by content width / right side shrinks to content. */}
+      <div className="flex shrink-0 items-center gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
           <span className="text-[13px] font-semibold tracking-wide text-ink-strong">Unyra</span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {onToggleExplorer && (
-            <button
-              type="button"
-              title={t('File explorer (Alt+R)')}
-              aria-label={t('File explorer')}
-              aria-pressed={explorerOpen}
-              onClick={onToggleExplorer}
-              className={
-                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
-                (explorerOpen
-                  ? 'bg-seal/12 text-seal-deep ring-1 ring-inset ring-seal/25'
-                  : 'text-ink-soft hover:bg-line/60 hover:text-ink')
-              }
-            >
-              <span><Menu size={15} /></span>
-              <span className="topbar-toggle-label text-[11px]">{t('Resources')}</span>
-            </button>
-          )}
-          {hasActiveGoal && onToggleTopology && (
-            <button
-              type="button"
-              title={t('Topology (double-tap Ctrl)')}
-              aria-label={t('Topology graph')}
-              aria-pressed={topologyOpen}
-              data-new-nodes={hasNewNodes || undefined}
-              onClick={onToggleTopology}
-              className={
-                'relative flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
-                (topologyOpen
-                  ? 'bg-seal/12 text-seal-deep ring-1 ring-inset ring-seal/25'
-                  : 'text-ink-soft hover:bg-line/60 hover:text-ink')
-              }
-            >
-              <span><Network size={14} /></span>
-              <span className="topbar-toggle-label text-[11px]">{t('Topology')}</span>
-              {hasNewNodes && (
-                <span
-                  data-topo-new-badge="true"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-1.5 -right-1.5 rounded-full bg-seal px-1 py-px text-[7.5px] font-bold leading-none tracking-[0.06em] text-white shadow-sm ring-2 ring-card"
-                >
-                  NEW
-                </span>
-              )}
-            </button>
-          )}
         </div>
       </div>
 

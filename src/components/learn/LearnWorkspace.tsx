@@ -103,7 +103,7 @@ import {
 import { REASONING_LABEL, type ReasoningEffort } from '../../ai/types'
 import { useAgent } from '../../learn/useAgent'
 import { focusWebAddress } from './web/addressFocus'
-import { getNode, getNodeOfKind, getNoteNodesOfDoc, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
+import { getNode, getNodeOfKind, getNoteNodesOfDoc, getSuperdocsOfDoc } from '../../learn/v4/selectors'
 import { openAttemptRecordInTab } from './workspace/openAttemptRecord'
 import { updateNodeInStore } from '../../learn/v4/storeOps'
 import { findMethod, runMethodEntry } from '../../learn/methods'
@@ -272,7 +272,6 @@ export default function LearnWorkspace({
     store.goals.find((g) => g.id === activeNode?.goalId) ??
     null
   const activeGoalId = activeGoal?.id ?? null
-  const [explorerOpen, setExplorerOpen] = useState(false)
   /*
    * Open / close state of the node-universe overlay (entry/exit, double-click Ctrl, shortcut, top-bar
    * button share one set). With a non-outline current tab, the key pops this goal's universe into an
@@ -284,7 +283,6 @@ export default function LearnWorkspace({
     closing: structOverlayClosing,
     openGoal: openStructOverlayForGoal,
     close: closeStructOverlay,
-    toggle: toggleStructOverlay,
   } = useStructOverlay({ activeTab, store, activeGoalId, onToast })
   /* ---------- Utility toolbox: screen capture (see workspace/useScreenshotTool) ---------- */
   const { screenshotImage, setScreenshotImage, handleStartScreenshot } = useScreenshotTool({ onToast })
@@ -1272,6 +1270,9 @@ export default function LearnWorkspace({
     startSuperLab,
     newExam,
     shouldWaitInLine,
+    onCreateGoal: startCreatingGoal,
+    onToggleExplorer: () => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT)),
+    onOpenTopology: openStructOverlayForGoal,
   }
 
   /**
@@ -1386,11 +1387,6 @@ export default function LearnWorkspace({
               />
             }
             scheduleRinging={!!scheduleRinging}
-            onToggleExplorer={() => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT))}
-            explorerOpen={explorerOpen}
-            hasActiveGoal={Boolean(activeGoalId)} hasNewNodes={hasNewNodes(store, activeGoalId)}
-            onToggleTopology={toggleStructOverlay}
-            topologyOpen={Boolean(structOverlayOpen && !structOverlayClosing)}
             onTabsSlot={setTopTabsSlot}
           />
         </div>
@@ -1539,10 +1535,9 @@ export default function LearnWorkspace({
           onToast={onToast}
         />
       )}
-      {/* Global floating explorer: doesn't occupy layout; toggled by the topbar hamburger button and Alt+R */}
+      {/* Global floating explorer: doesn't occupy layout; toggled from goal group chats / Alt+R */}
       <GlobalResourceExplorer store={store} onOpenTab={openTab} onPreviewTab={(ref) => openTab(ref, undefined, { activity: true })}
-        onNewGoal={startCreatingGoal} onDeleteGoal={removeGoalNow} onStoreChange={set} onToast={onToast}
-        onOpenChange={setExplorerOpen} />
+        onNewGoal={startCreatingGoal} onDeleteGoal={removeGoalNow} onStoreChange={set} onToast={onToast} />
       {isDraggingFile && (
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">
           <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-card border border-line-strong shadow-xl">

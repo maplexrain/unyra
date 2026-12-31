@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Users } from 'lucide-react'
 import { t, useLocale } from '../../../i18n'
+import { GroupAvatarStack, type GroupAvatarAgent } from '../../learn/agent-team/GroupAvatarStack'
 import {
   GROUP_CHAT_EMPTY_LINE_KEYS,
   GROUP_CHAT_HOLD_MS,
@@ -26,11 +26,21 @@ const PROMPT_TEMPLATE_KEYS = [
  */
 export function GroupChatEmptyState({
   onPickPrompt,
+  agents = [],
+  avatar,
+  memberIds,
 }: {
   onPickPrompt: (text: string) => void
+  /** Group members used for the stacked group avatar when no custom avatar is uploaded. */
+  agents?: readonly GroupAvatarAgent[]
+  /** Uploaded group avatar path; takes priority over the member stack. */
+  avatar?: string
+  /** Current member ids; limits the stacked avatar to actual group members. */
+  memberIds?: readonly string[] | null
 }) {
   // Re-render on language switch; the copy array can be recomputed every render, only the current line string enters the typing timer.
   useLocale()
+  const avatarAgents = memberIds ? agents.filter((agent) => memberIds.includes(agent.id)) : agents
   const lines = GROUP_CHAT_EMPTY_LINE_KEYS.map((key) => t(key))
   const templates = PROMPT_TEMPLATE_KEYS.map((key) => t(key))
   const [lineIndex, setLineIndex] = useState(0)
@@ -69,9 +79,8 @@ export function GroupChatEmptyState({
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-ink-faint">
-      <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-line/30 ring-1 ring-line/45">
-        <span aria-hidden="true" className="absolute inset-1.5 rounded-full bg-seal/6" />
-        <Users size={30} strokeWidth={1.7} />
+      <div data-empty-channel-avatar="group" className="flex h-16 w-16 items-center justify-center">
+        <GroupAvatarStack agents={avatarAgents} size={64} avatar={avatar} />
       </div>
       <div className="text-[15px] font-medium text-ink-soft">{t('No group messages yet')}</div>
       <div className="flex min-h-8 w-full max-w-[680px] items-center justify-center overflow-hidden">

@@ -13,7 +13,9 @@ import type { Conversation } from '../../agent/types'
 import {
   AGENT_VOICES,
   LEGACY_VOICE_ALIAS,
+  baseVoiceOfAgent,
   isRetiredVoiceConversation,
+  type AgentProfile,
   type AgentProfileId,
   type AgentVoice,
 } from '../../agent/agentProfile'
@@ -36,6 +38,15 @@ function externalAgentIdOfConversationId(id: string | undefined): AgentProfileId
   return getExternalAgents().some((agent) => agent.id === token)
     ? (token as AgentProfileId)
     : null
+}
+
+/** Turn runtime identity: external agents keep their own entity id and speak the base role's voice. */
+export function turnIdentityOf(
+  roleId: AgentProfileId,
+  profile?: AgentProfile,
+): { voice: AgentVoice; agentId?: string } {
+  if ((AGENT_VOICES as readonly string[]).includes(roleId)) return { voice: roleId as AgentVoice }
+  return { voice: baseVoiceOfAgent(roleId, profile), agentId: roleId as unknown as string }
 }
 
 /** Session role: external Agent entity first, then the voice field, then the deterministic id segment; default tutor */
@@ -100,6 +111,28 @@ export function groupConversationForAgent(
 /** Unassociated private conversations of one Agent (no group, no goal), newest first. */
 export function privateConversationsOfAgent(store: LearnStore, agentId: AgentProfileId): Conversation[] {
   return agentConversations(store, agentId).filter((c) => !c.groupId && !c.goalId)
+}
+
+/** No messages, channels or works recorded yet (regardless of goal/group binding). */
+export function isConversationEmpty(conv: Conversation): boolean {
+  if ((conv.messages?.length ?? 0) > 0) return false
+  if ((conv.channels?.length ?? 0) > 0) return false
+  if ((conv.works?.sessions?.length ?? 0) > 0) return false
+  return true
+}
+
+/** An unassociated private conversation with no messages, channels or works yet. */
+export function isEmptyPrivateConversation(conv: Conversation): boolean {
+  if (conv.groupId || conv.goalId) return false
+  return isConversationEmpty(conv)
+}
+
+/** Existing empty private conversation for one Agent (newest first), if any. */
+export function findEmptyPrivateConversation(
+  store: LearnStore,
+  agentId: AgentProfileId,
+): Conversation | undefined {
+  return privateConversationsOfAgent(store, agentId).find(isEmptyPrivateConversation)
 }
 
 /**

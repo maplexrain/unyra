@@ -8,10 +8,10 @@
  *   public/logo-badge.png 256×256   rounded-plate variant: taskbar and tray (Windows / Linux; light paper color by default, follows the theme at runtime)
  *   build/icon.png       1024×1024  electron-builder builds the multi-size .ico for installer and exe from it
  *
- * Why a separate badge variant for taskbar / tray: on a dark taskbar the seal-red mark on a
- * transparent background blurs into a blob; a rounded plate makes the edges clear. But the
- * wordmark, favicon and notifications in the UI should not gain a plate, so the badge variant
- * is used only in those two shell spots.
+ * Why a separate badge variant for taskbar / tray: on a dark taskbar the logo's transparent
+ * background lets the artwork blur into the shell; a rounded paper plate keeps the edges clear.
+ * The brand original, favicon and notifications in the UI stay plate-free, so the badge variant
+ * is used only in those two shell spots (the mobile LAN page reuses it on its dark background).
  *
  * Why render with Electron itself instead of installing sharp / resvg: Electron is already a
  * dependency, and pulling a tens-of-MB native package just to convert one image is not worth
@@ -43,14 +43,12 @@ const TARGETS = [
 ]
 
 /**
- * Turn the SVG into a dataURL per target.
- * Recoloring works by replacing the fill color in the SVG source — more reliable than pixel
- * operations on the canvas — and the source (public/logo.svg) does not need a single character
- * changed for the second icon.
+ * Turn the SVG into a dataURL for a target. The new logo is a fixed-color illustration, so the
+ * source is embedded as-is (no per-theme recoloring; the runtime shell icon only repaints the
+ * backing plate, see src/lib/appIcon.ts).
  */
-function sourceFor(target, svg) {
-  const colored = target.ink ? svg.replace(/#A23A24/gi, target.ink) : svg
-  return 'data:image/svg+xml;base64,' + Buffer.from(colored, 'utf8').toString('base64')
+function sourceFor(_target, svg) {
+  return 'data:image/svg+xml;base64,' + Buffer.from(svg, 'utf8').toString('base64')
 }
 
 /** Draw the SVG into a canvas at the given edge length and export a PNG dataURL; on error return a readable result instead of throwing */

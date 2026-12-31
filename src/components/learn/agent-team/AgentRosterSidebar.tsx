@@ -20,10 +20,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Bot,
-  Download,
+  FolderPlus,
   PanelLeftClose,
   PanelLeftOpen,
-  Pin,
   Plus,
   Settings2,
 } from 'lucide-react'
@@ -41,6 +40,21 @@ import ConfirmDialog from '../../ConfirmDialog'
 import { AgentAvatarGlyph } from './AgentAvatarGlyph'
 import type { GroupAvatarAgent } from './GroupAvatarStack'
 import { RosterGroupEntries } from './RosterGroupEntries'
+import { RosterSideSections } from './RosterSideSections'
+import { AgentGroupDialog } from './AgentGroupDialog'
+import { AgentGroupContextMenu, type AgentGroupMenuState } from './AgentGroupContextMenu'
+import {
+  DEFAULT_AGENT_GROUP_ID,
+  addAgentGroup,
+  assignAgentToGroup,
+  customGroupOfAgent,
+  loadAgentGrouping,
+  removeAgentGroup,
+  renameAgentGroup,
+  saveAgentGrouping,
+  type AgentGroupingState,
+} from './agentGrouping'
+import { CreateGoalGlyph, CreateGroupGlyph } from './GroupChatGlyphs'
 import type { RosterGroupChat } from './rosterGroupTypes'
 import { AgentContextMenu } from './AgentContextMenu'
 import {
@@ -103,10 +117,16 @@ export interface AgentRosterSidebarProps {
   groupAgents?: readonly GroupAvatarAgent[]
   /** Open one group chat; goal-bound groups also switch the active goal */
   onOpenGroupChat?: (groupId: string) => void
-  /** Rename one group chat; goal-bound groups rename the bound goal */
-  onRenameGroupChat?: (groupId: string, name: string) => void
+  /** Open one group chat and pop its settings drawer (clicking the group avatar) */
+  onOpenGroupSettings?: (groupId: string) => void
+  /** Delete one group chat (confirmed in the roster menu); goal-bound groups also delete their goal */
+  onDeleteGroupChat?: (groupId: string) => void
   /** External agent deletion done: the upper layer closes its settings state and switches back to the voice if needed */
   onDeletedAgent?: (agentId: AgentTeamMode) => void
+  /** Create a new learning goal (and its bound group chat) from the roster header */
+  onCreateGoal?: () => void
+  /** Create a new independent group chat from the roster header */
+  onCreateGroupChat?: () => void
 }
 
 export function AgentRosterSidebar({
@@ -131,22 +151,45 @@ export function AgentRosterSidebar({
   groups = [],
   groupAgents,
   onOpenGroupChat,
-  onRenameGroupChat,
+  onOpenGroupSettings,
+  onDeleteGroupChat,
   onDeletedAgent,
+  onCreateGoal,
+  onCreateGroupChat,
 }: AgentRosterSidebarProps) {
   const locale = useLocale()
   const externalAgents = useSyncExternalStore(subscribeExternalAgents, getExternalAgents, getExternalAgents)
   const [collapsed, setCollapsed] = useState<boolean>(() => (persistCollapsed ? readCollapsed() : false))
   const [pinnedAgents, setPinnedAgents] = useState<Set<AgentTeamMode>>(() => loadPinnedAgents())
+  const [agentGrouping, setAgentGrouping] = useState<AgentGroupingState>(() => loadAgentGrouping())
+  const [groupDialog, setGroupDialog] = useState<
+    { mode: 'create' } | { mode: 'rename'; groupId: string; initialName: string } | null
+  >(null)
+  const [groupMenu, setGroupMenu] = useState<AgentGroupMenuState | null>(null)
   const [contextMenu, setContextMenu] = useState<{ agentId: AgentTeamMode; x: number; y: number } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<{ id: AgentTeamMode; name: string } | null>(null)
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null)
+  const [pendingCreate, setPendingCreate] = useState<'goal' | 'group' | null>(null)
   const [createBusy, setCreateBusy] = useState(false)
   /** React state takes another render round to take effect; within the same click / rapid clicks, a ref blocks re-entry first */
   const createBusyRef = useRef(false)
   const anyGroupActive = groups.some((group) => group.active)
   const activeGroup = groups.find((group) => group.active) ?? null
   const openGroupById = (groupId: string) => onOpenGroupChat?.(groupId)
+
+  /** All create entries (buttons and menu items) go through a second confirmation first */
+  const requestCreate = (kind: 'goal' | 'group') => {
+    setListMenu(null)
+    setPendingCreate(kind)
+  }
+
+  const updateAgentGrouping = (updater: (prev: AgentGroupingState) => AgentGroupingState) => {
+    setAgentGrouping((prev) => {
+      const next = updater(prev)
+      saveAgentGrouping(next)
+      return next
+    })
+  }
 
   /** Right-click empty list area → create new agent: catalog + default profile land together, then go straight into its settings page */
   const createAgent = async (): Promise<void> => {
@@ -300,34 +343,81 @@ export function AgentRosterSidebar({
       >
         <button
           type="button"
+          role="menuitem"
           disabled={createBusy}
           onClick={() => void createAgent()}
-          className="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-line/35 disabled:opacity-50"
+          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[12px] font-medium text-ink-strong transition hover:bg-line/35 disabled:opacity-50"
         >
-          <Plus size={14} className="mt-0.5 shrink-0 text-ink-soft" />
-          <span className="min-w-0">
-            <span className="block text-[12px] font-medium text-ink-strong">
-              {createBusy ? t('Creating…') : t('Create new agent')}
-            </span>
-            <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">
-              {t('External agent stored with user data; shares base prompts and built-in APIs with built-in agents')}
-            </span>
-          </span>
+          <Plus size={14} className="shrink-0 text-ink-soft" />
+          <span className="min-w-0 truncate">{createBusy ? t('Creating…') : t('Create new agent')}</span>
         </button>
+        {(onCreateGoal || onCreateGroupChat) && (
+          <span aria-hidden="true" className="my-1 block h-px bg-line/60" />
+        )}
+        {onCreateGoal && (
+          <button
+            type="button"
+            role="menuitem"
+            data-list-menu-create-goal
+            onClick={() => requestCreate('goal')}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[12px] font-medium text-ink-strong transition hover:bg-line/35"
+          >
+            <CreateGoalGlyph size={14} className="shrink-0 text-ink-soft" />
+            <span className="min-w-0 truncate">{t('Create goal')}</span>
+          </button>
+        )}
+        {onCreateGroupChat && (
+          <button
+            type="button"
+            role="menuitem"
+            data-list-menu-create-group
+            onClick={() => requestCreate('group')}
+            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[12px] font-medium text-ink-strong transition hover:bg-line/35"
+          >
+            <CreateGroupGlyph size={14} className="shrink-0 text-ink-soft" />
+            <span className="min-w-0 truncate">{t('Create group')}</span>
+          </button>
+        )}
         <button
           type="button"
-          disabled
-          title={t('Not implemented yet')}
-          className="flex w-full items-start gap-2 px-3 py-2 text-left opacity-45"
+          role="menuitem"
+          data-list-menu-create-agent-group
+          onClick={() => {
+            setListMenu(null)
+            setGroupDialog({ mode: 'create' })
+          }}
+          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[12px] font-medium text-ink-strong transition hover:bg-line/35"
         >
-          <Download size={14} className="mt-0.5 shrink-0 text-ink-soft" />
-          <span className="min-w-0">
-            <span className="block text-[12px] font-medium text-ink-strong">{t('Import agent')}</span>
-            <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">{t('Not implemented yet')}</span>
-          </span>
+          <FolderPlus size={14} className="shrink-0 text-ink-soft" />
+          <span className="min-w-0 truncate">{t('Create agent group')}</span>
         </button>
       </div>
     </>
+  ) : null
+
+  const agentGroupChoices = [
+    { id: DEFAULT_AGENT_GROUP_ID, label: t('Agents') },
+    ...agentGrouping.groups.map((group) => ({ id: group.id, label: group.name })),
+  ]
+
+  const createConfirmEl = pendingCreate ? (
+    <ConfirmDialog
+      z="z-[90]"
+      title={pendingCreate === 'goal' ? t('Create goal?') : t('Create group chat?')}
+      message={
+        pendingCreate === 'goal'
+          ? t('A new learning goal and its bound group chat will be created.')
+          : t('A new independent group chat will be created with no agents.')
+      }
+      confirmLabel={t('Create')}
+      onConfirm={() => {
+        const kind = pendingCreate
+        setPendingCreate(null)
+        if (kind === 'goal') onCreateGoal?.()
+        else onCreateGroupChat?.()
+      }}
+      onCancel={() => setPendingCreate(null)}
+    />
   ) : null
 
   // The top bar shows no scrollbar: vertical wheel becomes horizontal scroll within the bar; trackpad horizontal gestures stay as-is.
@@ -356,6 +446,8 @@ export function AgentRosterSidebar({
         data-roster-top="true"
         onContextMenu={(e) => {
           e.preventDefault()
+          setGroupMenu(null)
+          setContextMenu(null)
           setListMenu({ x: e.clientX, y: e.clientY })
         }}
         className="moji-scroll-x flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain border-b border-line/70 bg-paper/65 px-2"
@@ -369,7 +461,8 @@ export function AgentRosterSidebar({
             groups={groups}
             agents={groupAgents ?? []}
             onOpenGroup={openGroupById}
-            onRenameGroup={onRenameGroupChat}
+            onOpenGroupSettings={onOpenGroupSettings}
+            onDeleteGroup={onDeleteGroupChat}
           />
         ) : null}
         <div role="tablist" className="flex shrink-0 items-center gap-1">
@@ -421,6 +514,30 @@ export function AgentRosterSidebar({
             )
           })}
         </div>
+        {onCreateGoal ? (
+          <button
+            type="button"
+            data-create-goal
+            onClick={() => requestCreate('goal')}
+            title={t('New goal')}
+            aria-label={t('New goal')}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/45 hover:text-ink"
+          >
+            <CreateGoalGlyph size={14} />
+          </button>
+        ) : null}
+        {onCreateGroupChat ? (
+          <button
+            type="button"
+            data-create-group-chat
+            onClick={() => requestCreate('group')}
+            title={t('New group chat')}
+            aria-label={t('New group chat')}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/45 hover:text-ink"
+          >
+            <CreateGroupGlyph size={14} />
+          </button>
+        ) : null}
         {onOpenGlobalSettings && (
           <button
             type="button"
@@ -469,6 +586,7 @@ export function AgentRosterSidebar({
           )}
         </span>
         {listMenuEl}
+        {createConfirmEl}
       </aside>
     )
   }
@@ -522,6 +640,31 @@ export function AgentRosterSidebar({
             </button>
           ) : null}
 
+          {onCreateGoal ? (
+            <button
+              type="button"
+              data-create-goal
+              onClick={() => requestCreate('goal')}
+              title={t('New goal')}
+              aria-label={t('New goal')}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition hover:bg-line/50 hover:text-ink"
+            >
+              <CreateGoalGlyph size={15} />
+            </button>
+          ) : null}
+          {onCreateGroupChat ? (
+            <button
+              type="button"
+              data-create-group-chat
+              onClick={() => requestCreate('group')}
+              title={t('New group chat')}
+              aria-label={t('New group chat')}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition hover:bg-line/50 hover:text-ink"
+            >
+              <CreateGroupGlyph size={15} />
+            </button>
+          ) : null}
+
           <div className="flex flex-col items-center gap-1.5" role="tablist" aria-orientation="vertical">
             {onOpenGroupChat ? (
               <RosterGroupEntries
@@ -529,6 +672,8 @@ export function AgentRosterSidebar({
                 groups={groups}
                 agents={groupAgents ?? []}
                 onOpenGroup={openGroupById}
+                onOpenGroupSettings={onOpenGroupSettings}
+                onDeleteGroup={onDeleteGroupChat}
               />
             ) : null}
             {agents.map((item) => {
@@ -595,6 +740,34 @@ export function AgentRosterSidebar({
           </span>
         </div>
         <div className="flex items-center gap-0.5">
+          {(onCreateGoal || onCreateGroupChat) && (
+            <div data-roster-create-actions className="flex items-center gap-0.5">
+              {onCreateGoal ? (
+                <button
+                  type="button"
+                  data-create-goal
+                  onClick={() => requestCreate('goal')}
+                  title={t('New goal')}
+                  aria-label={t('New goal')}
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
+                >
+                  <CreateGoalGlyph size={14} />
+                </button>
+              ) : null}
+              {onCreateGroupChat ? (
+                <button
+                  type="button"
+                  data-create-group-chat
+                  onClick={() => requestCreate('group')}
+                  title={t('New group chat')}
+                  aria-label={t('New group chat')}
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
+                >
+                  <CreateGroupGlyph size={14} />
+                </button>
+              ) : null}
+            </div>
+          )}
           {onOpenGlobalSettings ? (
             <button
               type="button"
@@ -609,6 +782,7 @@ export function AgentRosterSidebar({
           ) : null}
           <button
             type="button"
+            data-collapse-roster
             onClick={() => toggleCollapsed(true)}
             title={t('Collapse agent list')}
             aria-label={t('Collapse agent list')}
@@ -619,180 +793,33 @@ export function AgentRosterSidebar({
         </div>
       </header>
 
-      {/* Voice roster: only roster cards live here; each voice's working context hangs at the bottom of the conversation list */}
-      <div
-        role="tablist"
-        aria-orientation="vertical"
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2 pb-1"
-      >
-        <RosterGroupEntries
-          variant="side"
-          groups={groups}
-          agents={groupAgents ?? []}
-          onOpenGroup={openGroupById}
-          onRenameGroup={onRenameGroupChat}
-        />
-        {agents.map((item) => {
-          const active = !anyGroupActive && mode === item.id
-          return (
-            <div
-              key={item.id}
-              className="shrink-0"
-              onContextMenu={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                setContextMenu({ agentId: item.id, x: e.clientX, y: e.clientY })
-              }}
-            >
-              <div
-                role="tab"
-                aria-selected={active}
-                tabIndex={0}
-                onClick={() => onSelectMode(item.id)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    onSelectMode(item.id)
-                  }
-                }}
-                className={
-                  'group relative flex w-full cursor-pointer items-center gap-2.5 rounded-2xl border px-2 py-1.5 transition ' +
-                  (item.running ? 'moji-agent-live ' : '') +
-                  (active
-                    ? 'border-line-strong/85 bg-card text-ink-strong shadow-xs'
-                    : 'border-transparent text-ink-soft hover:border-line/60 hover:bg-card/55 hover:text-ink')
-                }
-              >
-                {/* Avatar is the settings entry: clicking it opens this agent's own settings bubble in the message list (separate data from the 'global agents' tab in the settings page) */}
-                {onOpenSettings ? (
-                  <button
-                    type="button"
-                    data-agent-avatar={item.id}
-                    aria-label={t('This agent\'s settings')}
-                    title={t('This agent\'s settings')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onOpenSettings(item.id)
-                    }}
-                    className={
-                      'relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border transition hover:ring-2 hover:ring-seal/35 ' +
-                      item.avatarClass
-                    }
-                  >
-                    <AgentAvatarGlyph
-                      avatarId={item.avatarId}
-                      fallback={item.fallbackIcon}
-                      size={24}
-                      imgSize={60}
-                      imgClassName="h-[60px] w-[60px] rounded-full"
-                    />
-                    {item.unread > 0 ? (
-                      <span
-                        aria-label={t('Has unread messages')}
-                        data-agent-unread={item.id}
-                        className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
-                      />
-                    ) : null}
-                    <span
-                      aria-hidden="true"
-                      className={
-                        'absolute -bottom-0.5 -right-0.5 z-20 h-2.5 w-2.5 rounded-full ring-2 ring-paper transition ' +
-                        (item.hasAsk
-                          ? 'animate-pulse bg-amber-500'
-                          : item.running
-                            ? 'animate-pulse bg-seal'
-                            : 'bg-emerald-500')
-                      }
-                    />
-                  </button>
-                ) : (
-                  <span
-                    className={
-                      'relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border ' +
-                      item.avatarClass
-                    }
-                  >
-                    <AgentAvatarGlyph
-                      avatarId={item.avatarId}
-                      fallback={item.fallbackIcon}
-                      size={24}
-                      imgSize={60}
-                      imgClassName="h-[60px] w-[60px] rounded-full"
-                    />
-                    {item.unread > 0 ? (
-                      <span
-                        aria-label={t('Has unread messages')}
-                        data-agent-unread={item.id}
-                        className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
-                      />
-                    ) : null}
-                    <span
-                      aria-hidden="true"
-                      className={
-                        'absolute -bottom-0.5 -right-0.5 z-20 h-2.5 w-2.5 rounded-full ring-2 ring-paper transition ' +
-                        (item.hasAsk
-                          ? 'animate-pulse bg-amber-500'
-                          : item.running
-                            ? 'animate-pulse bg-seal'
-                            : 'bg-emerald-500')
-                      }
-                    />
-                  </span>
-                )}
-                <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
-              {/* Contact info: name, role tag, last time and message preview */}
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-1.5">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className={'truncate text-[13px] font-semibold ' + item.nameClass}>
-                      {item.label}
-                    </span>
-                  </span>
-                  <span className="flex items-center gap-1 shrink-0">
-                    {pinnedAgents.has(item.id) && (
-                      <span
-                        title={t('Pinned')}
-                        className="text-seal/80 shrink-0"
-                      >
-                        <Pin size={10} className="fill-seal/20 -rotate-45" />
-                      </span>
-                    )}
-                    {item.timeLabel && (
-                      <span className="text-[10px] tabular-nums text-ink-faint">
-                        {item.timeLabel}
-                      </span>
-                    )}
-                  </span>
-                </span>
-
-                <span className="mt-0.5 flex items-center justify-between gap-1.5">
-                  <span
-                    title={item.subtitle}
-                    className={
-                      'min-w-0 truncate text-[11px] leading-snug ' +
-                      (item.hasAsk
-                        ? 'font-medium text-amber-500'
-                        : item.running
-                          ? 'font-medium text-seal'
-                          : 'text-ink-faint')
-                    }
-                  >
-                    {item.subtitle}
-                  </span>
-                  {typeof item.count === 'number' && item.count > 0 && (
-                    <span className="shrink-0 rounded-full bg-line/65 px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums leading-none text-ink-faint">
-                      {item.count}
-                    </span>
-                  )}
-                </span>
-                </span>
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
+      {/* Roster sections: built-in group chats, goals, agents; user-created groups follow them */}
+      <RosterSideSections
+        mode={mode}
+        anyGroupActive={anyGroupActive}
+        agents={agents}
+        pinnedAgents={pinnedAgents}
+        groups={groups}
+        groupAgents={groupAgents ?? []}
+        grouping={agentGrouping}
+        onOpenGroup={openGroupById}
+        onOpenGroupSettings={onOpenGroupSettings}
+        onDeleteGroup={onDeleteGroupChat}
+        onSelectMode={onSelectMode}
+        onOpenSettings={onOpenSettings}
+        onAgentContextMenu={(agentId, x, y) => {
+          setGroupMenu(null)
+          setListMenu(null)
+          setContextMenu({ agentId, x, y })
+        }}
+        onGroupContextMenu={(groupId, x, y) => {
+          const group = agentGrouping.groups.find((item) => item.id === groupId)
+          if (!group) return
+          setContextMenu(null)
+          setListMenu(null)
+          setGroupMenu({ groupId, name: group.name, x, y })
+        }}
+      />
       {goalPicker ? <div className="shrink-0 border-t border-line/50 p-2.5">{goalPicker}</div> : null}
         </div>
       )}
@@ -802,6 +829,15 @@ export function AgentRosterSidebar({
         isPinned={contextMenu ? pinnedAgents.has(contextMenu.agentId) : false}
         isLocked={contextMenu ? isPinLocked(contextMenu.agentId) : false}
         onTogglePin={(agentId) => setPinnedAgents((prev) => toggleAgentPin(prev, agentId))}
+        groups={agentGroupChoices}
+        currentGroupId={
+          contextMenu
+            ? customGroupOfAgent(agentGrouping, contextMenu.agentId) ?? DEFAULT_AGENT_GROUP_ID
+            : DEFAULT_AGENT_GROUP_ID
+        }
+        onAssignGroup={(agentId, groupId) =>
+          updateAgentGrouping((prev) => assignAgentToGroup(prev, agentId, groupId))
+        }
         onOpenSettings={onOpenSettings}
         canDelete={Boolean(contextMenu && externalAgents.some((agent) => agent.id === contextMenu.agentId))}
         onDelete={(agentId) => {
@@ -822,7 +858,36 @@ export function AgentRosterSidebar({
           onCancel={() => setDeleteTarget(null)}
         />
       )}
+      <AgentGroupContextMenu
+        menu={groupMenu}
+        onRename={(groupId) => {
+          const group = agentGrouping.groups.find((item) => item.id === groupId)
+          if (group) setGroupDialog({ mode: 'rename', groupId, initialName: group.name })
+        }}
+        onDelete={(groupId) => updateAgentGrouping((prev) => removeAgentGroup(prev, groupId))}
+        onClose={() => setGroupMenu(null)}
+      />
       {listMenuEl}
+      {groupDialog && (
+        <AgentGroupDialog
+          key={groupDialog.mode === 'rename' ? `rename:${groupDialog.groupId}` : 'create'}
+          mode={groupDialog.mode}
+          initialName={groupDialog.mode === 'rename' ? groupDialog.initialName : ''}
+          existingNames={agentGrouping.groups
+            .filter((group) => groupDialog.mode !== 'rename' || group.id !== groupDialog.groupId)
+            .map((group) => group.name)}
+          onConfirm={(name) => {
+            if (groupDialog.mode === 'rename') {
+              updateAgentGrouping((prev) => renameAgentGroup(prev, groupDialog.groupId, name))
+            } else {
+              updateAgentGrouping((prev) => addAgentGroup(prev, name))
+            }
+            setGroupDialog(null)
+          }}
+          onCancel={() => setGroupDialog(null)}
+        />
+      )}
+      {createConfirmEl}
     </aside>
   )
 }

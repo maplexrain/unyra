@@ -720,7 +720,7 @@ export default function AgentPanel({
       data-view-mode={viewMode}
       className="relative flex h-full min-h-0 flex-col bg-card/45"
     >
-      <AgentViewTabs active={activeTab} onSelect={selectTab} />
+      <AgentViewTabs active={activeTab} onSelect={selectTab} sessionMenu={sessionMenu} />
       {/* The work entry lives in the composer; messages already merged into the mind timeline by timestamp, so it takes no shell row here */}
       {/*
         The chat area no longer limits the full column width: the conversation list fills the

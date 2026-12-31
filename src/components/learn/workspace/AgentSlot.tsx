@@ -43,15 +43,15 @@ import { inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/chann
 import { linkInRolePanel, linkMatchesChannel } from '../../../learn/roleWork/binding'
 import { GroupChatPanel } from '../../agent/panel/GroupChatPanel'
 import { useChatReadRevision } from '../../agent/panel/messageReadIndex'
-import { removeGroupMessage, setGroupName } from '../../../learn/groupChat'
-import { resolveGroupGoalId } from '../../../learn/groupBindings'
-import { renameGoalInStore } from '../../../learn/v4/goalOps'
+import { removeGroupMessage } from '../../../learn/groupChat'
+import { useGroupAdminActions } from './useGroupAdminActions'
 import { useAgentConversationActions } from './useAgentConversationActions'
 import { buildAgentSessionMenu } from './agentSessionMenu'
 import { useGroupChatSelection } from './useGroupChatSelection'
 import { useRosterGroups } from './useRosterGroups'
 import { useRosterVoiceStats } from './useRosterVoiceStats'
 import { useRememberRecentGroup } from './useRememberRecentGroup'
+import { requestOpenGroupSettings } from '../../../learn/groupSettingsAttention'
 import { groupConversationsByScope } from './agentConversationBuckets'
 import {
   getTipRequestMessages,
@@ -459,17 +459,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const groupSettingsFocusId =
     settingsBubble && settingsBubble.channel === 'group' ? agentSettingsMessageId(settingsBubble.agentId) : null
   const rosterGroups = useRosterGroups({ store, agents: groupAgents, activeGroupId, groupActive: groupOpen })
-  const handleRenameGroup = (groupId: string, name: string) => {
-    const s = getLatest()
-    const goalId = resolveGroupGoalId(s, groupId)
-    if (goalId) {
-      // Group name reuses the goal title: renaming a goal-bound group renames the goal and mirrors back.
-      const renamed = renameGoalInStore(s, goalId, name)
-      if (renamed.ok) set(renamed.store)
-      return
-    }
-    setGroupName(groupId, name)
-  }
+  const groupAdmin = useGroupAdminActions({
+    getLatest, set, onToast,
+    onGroupDeleted: (groupId) => {
+      // Deleting another group from the roster menu must not close the group chat currently open.
+      if (groupId !== activeGroupId) return
+      clearIndependentGroup()
+      setGroupOpen(false)
+    },
+  })
 
   /** The full AgentPanel props for one agent runtime entry. */
   const agentTabProps = (tab: AgentTabRef) => {
@@ -500,6 +498,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
           conversationId: convId,
           groupId: conv?.groupId ?? null,
           voice: roleOfConversation(conv) as AgentVoice,
+          ...(conv?.agentId ? { agentId: conv.agentId } : {}),
         }
       : null
     const works = conv?.works?.sessions ?? []
@@ -535,7 +534,23 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       agentAvatars: agentAvatarIds,
       conversation: conv,
       conversations: goalConversations,
-      sessionMenu: buildAgentSessionMenu(store, panelVoice, convId, conversationActions),
+      sessionMenu: buildAgentSessionMenu(store, panelVoice, convId, {
+        ...conversationActions,
+        deleteConversation: conversationActions.deletePrivateConversation,
+        groups: rosterGroups,
+        openGroup: (groupId) => {
+          const group = rosterGroups.find((item) => item.id === groupId)
+          if (!group) return
+          // Open the group context inside this private chat; the composer still sends via user channel.
+          setGroupOpen(false)
+          clearIndependentGroup()
+          setEmptyTutorMode(false)
+          setEmptyVoiceMode(null)
+          conversationActions.openGroupConversation(panelVoice, group.id, group.goalId)
+          scheduleFocus()
+        },
+        activeGroupId: groupOpen ? activeGroupId : null,
+      }),
       streaming: stream?.parts ?? null,
       streamingMessageId: stream?.messageId ?? null,
       running: !!(convId && agent.runningByConversation[convId]),
@@ -737,7 +752,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         groups={rosterGroups}
         groupAgents={groupAgents}
         onOpenGroupChat={openGroupChat}
-        onRenameGroupChat={handleRenameGroup}
+        onOpenGroupSettings={(groupId) => {
+          openGroupChat(groupId)
+          requestOpenGroupSettings(groupId)
+        }}
+        onDeleteGroupChat={(groupId) => groupAdmin.deleteGroup(groupId)}
+        onCreateGoal={deps.onCreateGoal}
+        onCreateGroupChat={() => openGroupChat(groupAdmin.createGroupChat())}
       />
 
       {/*
@@ -846,11 +867,19 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 agents={groupAgents}
                 groupName={groupBridge.groupName}
                 groupInfo={{
-                  createdAt: groupBridge.groupRecord?.createdAt ?? null,
-                  boundGoalTitle: activeGroupGoalId ? goalTitleOf(activeGroupGoalId) || null : null,
+                  groupId: activeGroupId ?? undefined,
+                  avatar: groupBridge.groupRecord?.avatar,
+                  goalId: activeGroupGoalId,
                   memberIds: groupBridge.groupRecord?.agentIds ?? null,
+                  onSetAvatar: (rel) => { if (activeGroupId) groupAdmin.setAvatar(activeGroupId, rel) },
+                  onAddMember: (agentId) => { if (activeGroupId) groupAdmin.addMember(activeGroupId, agentId) },
+                  onRemoveMember: (agentId) => { if (activeGroupId) groupAdmin.removeMember(activeGroupId, agentId) },
+                  onDeleteGroup: () => { if (activeGroupId) groupAdmin.deleteGroup(activeGroupId) },
+                  onToggleExplorer: deps.onToggleExplorer,
+                  onOpenTopology: deps.onOpenTopology,
+                  onToast,
                 }}
-                onRenameGroup={(name) => { if (activeGroupId) handleRenameGroup(activeGroupId, name) }}
+                onRenameGroup={(name) => { if (activeGroupId) groupAdmin.renameGroup(activeGroupId, name) }}
                 onDeleteMessage={(m) => {
                   // Context is never touched: this only removes the row from the visible group feed
                   if (m.tipRequest) removeTipRequestMessage(m.id)

@@ -781,7 +781,12 @@ export function GroupChatPanel({
             })}
           </div>
         ) : (
-          <GroupChatEmptyState onPickPrompt={applyPromptTemplate} />
+          <GroupChatEmptyState
+            onPickPrompt={applyPromptTemplate}
+            agents={agents}
+            avatar={groupInfo?.avatar}
+            memberIds={groupInfo?.memberIds}
+          />
         )}
         </div>
         </div>

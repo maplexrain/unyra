@@ -3,8 +3,12 @@
  * header, plus the settings drawer. Lives outside GroupChatPanel so the panel stays under the
  * file-size limit while the drawer state stays close to its trigger.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChannelMessage } from '../../../agent/types'
+import {
+  consumeOpenGroupSettings,
+  subscribeOpenGroupSettings,
+} from '../../../learn/groupSettingsAttention'
 import type { GroupChatAgent } from './GroupChatPanel'
 import { GroupChatTitle } from './GroupChatTitle'
 import { GroupSettingsDrawer, type GroupChatInfo } from './GroupSettingsDrawer'
@@ -34,6 +38,23 @@ export function GroupChatHeader({
   groupInfo?: GroupChatInfo
 }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const threadRootRef = useRef(threadRoot)
+  const onBackRef = useRef(onBack)
+  useEffect(() => {
+    threadRootRef.current = threadRoot
+    onBackRef.current = onBack
+  })
+  const groupId = groupInfo?.groupId
+  useEffect(() => {
+    if (!groupId) return
+    const tryOpen = () => {
+      if (!consumeOpenGroupSettings(groupId)) return
+      if (threadRootRef.current) onBackRef.current()
+      setSettingsOpen(true)
+    }
+    tryOpen()
+    return subscribeOpenGroupSettings(tryOpen)
+  }, [groupId])
   return (
     <>
       <div
@@ -52,9 +73,9 @@ export function GroupChatHeader({
           <GroupChatTitle
             agents={agents}
             groupName={groupName}
-            onRenameGroup={onRenameGroup}
             workingAgents={workingAgents}
             onOpenSettings={() => setSettingsOpen(true)}
+            groupInfo={groupInfo}
           />
         )}
       </div>
@@ -63,6 +84,7 @@ export function GroupChatHeader({
         onClose={() => setSettingsOpen(false)}
         agents={agents}
         groupName={groupName}
+        onRenameGroup={onRenameGroup}
         groupInfo={groupInfo}
       />
     </>

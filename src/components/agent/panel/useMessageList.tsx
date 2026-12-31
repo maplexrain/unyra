@@ -13,9 +13,9 @@
  */
 
 import { useMemo } from 'react'
-import { Sparkles } from 'lucide-react'
 import WaveBars from '../../WaveBars'
 import { CompactionDivider } from './CompactionDivider'
+import { ChannelEmptyAvatar } from './ChannelEmptyAvatar'
 import { HiddenDivider, MessageRow, Parts } from './MessageBubble'
 import { MindMessageRow } from './MindMessageRow'
 import { MindWorkEpisode } from './MindWorkEpisode'
@@ -63,6 +63,7 @@ export function useMessageList({
   goalId,
   emptyVoice,
   emptyName,
+  agentAvatarId,
   mind = false,
   agentName = '',
   workMessages = [],
@@ -117,9 +118,7 @@ export function useMessageList({
     <>
       {messages.length === 0 && !streaming && (
         <div className="my-auto flex flex-col items-center justify-center px-4 py-8 text-center select-none animate-in fade-in duration-300">
-          <div className="flex h-11 w-11 items-center justify-center text-seal/80">
-            <Sparkles size={26} className="stroke-[1.6]" />
-          </div>
+          <ChannelEmptyAvatar voice={emptyVoice} avatarId={agentAvatarId} />
           <h4 className="mt-2 text-[14.5px] font-medium tracking-wide text-ink-strong">
             {emptyName?.trim() ? emptyName.trim() + ' · ' + t(emptyCopy.ready) : t('Tutor is ready')}
           </h4>

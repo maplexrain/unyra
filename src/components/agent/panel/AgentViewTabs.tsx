@@ -8,19 +8,25 @@
  */
 import { Brain, MessageSquare } from 'lucide-react'
 import { t } from '../../../i18n'
+import { SessionSwitcher } from './SessionSwitcher'
+import type { SessionMenu } from './sessionMenuTypes'
 
 export type AgentPanelTab = 'chat' | 'mind'
 
 export function AgentViewTabs({
   active,
   onSelect,
+  sessionMenu,
 }: {
   active: AgentPanelTab
   onSelect: (tab: AgentPanelTab) => void
+  /** Current-session switcher at the left of the Chat / Thinking tabs */
+  sessionMenu?: SessionMenu
 }) {
   const tabs: AgentPanelTab[] = ['chat', 'mind']
   return (
     <div className="flex shrink-0 items-center gap-1 px-3 py-1.5">
+      {sessionMenu ? <SessionSwitcher menu={sessionMenu} /> : null}
       {tabs.map((tab) => {
         const on = active === tab
         return (

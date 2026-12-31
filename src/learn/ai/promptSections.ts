@@ -12,19 +12,26 @@
  *    runtime buildTeacherSystem / buildVoiceSystem reassemble the sections here with
  *    '\n\n', and the settings-page preview shows the same sections directly — preview
  *    and the prompt actually emitted no longer tell different stories.
- * 3. role order (finalized by the user): execution base (common prefix + fixed tool
- *    cheat sheet) -> role division (identity, dedicated division, delegable work
- *    capability) -> attached prompt. The role takes only 'communication + dispatch'
- *    information; layout, domain syntax, workflow procedure, and domain discipline all
- *    belong to work, assembled by `workSystem`.
+ * 3. role order: generic execution base (agent_common + speaking style + role-work
+ *    collaboration + channels + app/agent operations, shared by every agent) -> learning
+ *    execution base (role API quick reference, built-in learning roles only)
+ *    -> my capabilities -> role division -> attached prompt. External agents get only the
+ *    generic base. The role takes only 'communication + dispatch' information; layout,
+ *    domain syntax, workflow procedure, and domain discipline all belong to work, assembled
+ *    by `workSystem`.
  */
 
 import { AGENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
 import { ALL_AGENTS_COMMON_PREFIX, roleCompactionBlockFor, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
+import { GENERIC_ROLE_AGENT_GUIDE } from './executionBase'
 import { ROLE_TOOL_CAPABILITIES_GUIDE } from './apiPromptSections'
 import { myCapabilitiesSectionFor } from './myCapabilities'
-import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
+import {
+  ROLE_COMPACTION_GUIDE,
+  ROLE_CHANNEL_GUIDE,
+  ROLE_WORK_GUIDE,
+} from './roleWorkGuide'
 import { voiceCopyOf } from './voiceCopy'
 import { promptBlock, type PromptAssemblyOptions } from './promptFrames'
 import type { AgentProfileId } from '../../agent/agentProfile'
@@ -108,19 +115,39 @@ export function joinPromptSections(sections: PromptSection[]): string {
  * former `<delegated_capabilities>` (which only said what work has) is merged into
  * this table.
  */
+/** Generic role execution base: project agent architecture shared by every role (task-general) */
+export const GENERIC_ROLE_EXECUTION_BASE = [
+  SHARED_AGENT_PREFIX,
+  promptBlock('agent_rules', GENERIC_ROLE_AGENT_GUIDE),
+]
+  .filter(Boolean)
+  .join('\n\n')
+
+/** Learning-role execution base: role API quick reference (built-in learning roles only) */
+export const LEARNING_ROLE_EXECUTION_BASE = promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)
+
 function roleSections(voice: AgentVoice, opts?: PromptAssemblyOptions): PromptSection[] {
   const copy = voiceCopyOf(voice)
-  const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return [
     {
       id: `${voice}-base`,
       index: 0,
-      title: 'Execution base',
+      title: 'Generic execution base',
       badge: 'Base',
       color: 'indigo',
       isCommon: true,
       pinned: true,
-      content: base,
+      content: GENERIC_ROLE_EXECUTION_BASE,
+    },
+    {
+      id: `${voice}-learning-base`,
+      index: 0,
+      title: 'Learning execution base',
+      badge: 'Learning',
+      color: 'blue',
+      isCommon: true,
+      pinned: true,
+      content: LEARNING_ROLE_EXECUTION_BASE,
     },
     {
       id: `${voice}-capabilities`,
@@ -160,28 +187,22 @@ function getVoiceSections(voice: AgentVoice, opts?: PromptAssemblyOptions): Prom
 }
 
 /**
- * External agent's role layer: keep only the execution base shared by all Agents, with
- * no built-in role division. Name / description / capability all rely on profile and
- * appended config; after creation it is a blank sheet.
+ * External agent's role layer: the same generic project agent-architecture base as built-in
+ * roles (collaboration, channels, app/agent operations, tool mechanics), with no learning
+ * execution base, no learning API quick reference, no capability self-description, and no
+ * role division.
  */
-function externalAgentSections(agentId: string, opts?: PromptAssemblyOptions): PromptSection[] {
-  const base = [
-    SHARED_AGENT_PREFIX,
-    promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE),
-    roleCompactionBlockFor(opts),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+function externalAgentSections(agentId: string, _opts?: PromptAssemblyOptions): PromptSection[] {
   return numbered([
     {
       id: `${agentId}-base`,
       index: 0,
-      title: 'Execution base',
+      title: 'Generic execution base',
       badge: 'Base',
       color: 'indigo',
       isCommon: true,
       pinned: true,
-      content: base,
+      content: GENERIC_ROLE_EXECUTION_BASE,
     },
   ])
 }

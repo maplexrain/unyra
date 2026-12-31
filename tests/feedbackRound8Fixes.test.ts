@@ -8,6 +8,7 @@ import { apiBriefForGroups } from '../src/agent/work/groups'
 import { normalizeAskForm } from '../src/agent/sandbox/askForm'
 import { WORK_BASE_GUIDE } from '../src/learn/ai/workBase'
 import { ROLE_WORK_GUIDE } from '../src/learn/ai/roleWorkGuide'
+import { buildTeacherSystem } from '../src/learn/ai'
 import type { WorkSession } from '../src/agent/types'
 import type { WorkNodeWrite } from '../src/agent/work/types'
 import type { DeliveryRecord } from '../src/agent/delivery'
@@ -251,9 +252,11 @@ describe('17:17 流程反馈：速查与提示词补齐', () => {
     expect(WORK_BASE_GUIDE).toContain('@workspaces')
     expect(WORK_BASE_GUIDE).toContain('task.submit()')
     expect(ROLE_WORK_GUIDE).toContain('never omit it or pass the work name')
-    expect(ROLE_WORK_GUIDE).toContain('@workspaces/...')
-    expect(ROLE_WORK_GUIDE).toContain('@docs/<nodeId>')
     expect(ROLE_WORK_GUIDE).toContain('autoAddedFiles')
+    // Role's delivery path rules now live once in the tool-capabilities delivery discipline
+    const role = buildTeacherSystem()
+    expect(role).toContain('@workspaces/...')
+    expect(role).toContain('@docs/<nodeId>')
   })
 
   it('ask 缺少 questions 的错误给出带 prompt/type 的示例', () => {

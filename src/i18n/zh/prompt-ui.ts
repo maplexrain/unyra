@@ -5,7 +5,8 @@
  * 新增 UI 文案时先写英文原文，再来这里补中文；缺条目会原样显示英文。
  */
 const dict: Record<string, string> = {
-  'Execution base': '执行基座',
+  'Generic execution base': '通用执行基座',
+  'Learning execution base': '学习执行基座',
   'Base': '基座',
   'My capabilities': '我的能力',
   'Role division': '角色分工',

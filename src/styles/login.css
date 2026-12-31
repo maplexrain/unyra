@@ -115,7 +115,7 @@
   padding-top: 6px;
 }
 
-/* Lockup: the enlarged UNY mark (no frame, no plate — the ribbon stands on its own) + wordmark line */
+/* Lockup: the enlarged illustration mark (no frame, no plate — the logo stands on its own) + wordmark line */
 .login-lockup {
   display: flex;
   flex-direction: column;
@@ -123,25 +123,37 @@
   gap: 12px;
 }
 
+/* Mask-filled mark: follow the current theme accent, with a soft drop shadow behind the cutout. */
 .login-logo {
   --login-logo-h: clamp(118px, 11.5vw, 168px);
+  position: relative;
   display: block;
   height: var(--login-logo-h);
-  width: calc(var(--login-logo-h) * 1.6296);
+  width: calc(var(--login-logo-h) * 7 / 6);
   max-width: 100%;
-  color: var(--color-seal);
   overflow: hidden;
+  filter: drop-shadow(0 10px 20px color-mix(in srgb, var(--color-seal) 22%, transparent));
   animation: login-logo-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Faint dashed guide of the resting mark while the snake is entering / off-screen */
-.login-logo__ghost {
-  opacity: 0.1;
-}
-
-.login-logo__fold {
-  opacity: 1;
-  transition: opacity 0.25s ease;
+.login-logo__mark {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-seal) 62%, #fff) 0%,
+    var(--color-seal) 46%,
+    var(--color-seal-deep) 100%
+  );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  /* Same crop geometry as styles/brand-logo.css (source 1024², crop x=176 y=220 w=672 h=576). */
+  -webkit-mask-size: calc(var(--login-logo-h) * 16 / 9) calc(var(--login-logo-h) * 16 / 9);
+  mask-size: calc(var(--login-logo-h) * 16 / 9) calc(var(--login-logo-h) * 16 / 9);
+  -webkit-mask-position: calc(var(--login-logo-h) * -11 / 36) calc(var(--login-logo-h) * -55 / 144);
+  mask-position: calc(var(--login-logo-h) * -11 / 36) calc(var(--login-logo-h) * -55 / 144);
+  animation: login-logo-float 6s ease-in-out infinite;
 }
 
 .login-brand {
@@ -311,8 +323,13 @@
 }
 
 @keyframes login-logo-in {
-  from { opacity: 0; transform: translate3d(0, 10px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.94); filter: blur(6px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+
+@keyframes login-logo-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -4px, 0); }
 }
 
 @keyframes login-fade {

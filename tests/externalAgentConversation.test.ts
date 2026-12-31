@@ -8,7 +8,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { normalizeConversation } from '../src/learn/store/normalize/conversation'
-import { roleOfConversation } from '../src/learn/roleWork/roles'
+import { roleOfConversation, turnIdentityOf } from '../src/learn/roleWork/roles'
+import type { AgentProfile, AgentProfileId } from '../src/agent/agentProfile'
 
 describe('外部智能体会话身份', () => {
   it('载入时保留 voice 与 agentId，仍能定位回外部实体', () => {
@@ -30,5 +31,11 @@ describe('外部智能体会话身份', () => {
     expect(conv?.voice).toBeUndefined()
     expect(conv?.agentId).toBe('新智能体')
     expect(roleOfConversation(conv)).toBe('新智能体')
+  })
+
+  it('外部智能体发言身份使用基础 voice，并把真实实体 id 放在 agentId', () => {
+    const profile = { id: '新智能体', name: '新智能体', baseRole: 'tutor' } as AgentProfile
+    expect(turnIdentityOf('新智能体' as AgentProfileId, profile)).toEqual({ voice: 'tutor', agentId: '新智能体' })
+    expect(turnIdentityOf('tutor', profile)).toEqual({ voice: 'tutor' })
   })
 })
