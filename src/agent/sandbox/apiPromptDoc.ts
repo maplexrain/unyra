@@ -109,7 +109,7 @@ export function renderSplitApiDocumentation(
     renderCompactApiHeader(),
     '',
     '### Fixed groups (held by every work layer)',
-    'Role-specific groups, such as `api.node`, are listed under "Non-fixed groups" below when enabled for this work.',
+    'Role-specific groups are listed under "Non-fixed groups" below when enabled for this work.',
     '',
     fixedBlocks,
   ]

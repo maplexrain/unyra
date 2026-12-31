@@ -44,6 +44,7 @@ import { WebPageTabsMessageCard } from './webPageTabsMessage'
 import { InteractiveMessageBubble } from './InteractiveMessageBubble'
 import { userMentionLabels, userMentionNames } from './mentionNames'
 import { BubbleTail } from './BubbleTail'
+import { ChannelEmptyAvatar } from './ChannelEmptyAvatar'
 
 function peerName(peer: ChannelPeer | undefined, fallback: string): string {
   return peer?.name?.trim() || fallback
@@ -399,7 +400,8 @@ export function RoleChatView({
   if (!visible.length) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink-faint">
-        <div className="text-[13px]">{t('This is the private chat between you and the current agent')}</div>
+        <ChannelEmptyAvatar voice={agentVoice} avatarId={agentAvatarId} />
+        <div className="mt-2 text-[13px]">{t('This is the private chat between you and the current agent')}</div>
         <div className="max-w-[320px] text-[11.5px] leading-relaxed">
           {t('Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.')}
         </div>
@@ -488,7 +490,8 @@ export function RoleChatView({
         </>
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-faint">
-          <div className="text-[13px]">{t('This is the private chat between you and the current agent')}</div>
+          <ChannelEmptyAvatar voice={agentVoice} avatarId={agentAvatarId} />
+          <div className="mt-2 text-[13px]">{t('This is the private chat between you and the current agent')}</div>
           <div className="max-w-[320px] text-[11.5px] leading-relaxed">
             {t('Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.')}
           </div>

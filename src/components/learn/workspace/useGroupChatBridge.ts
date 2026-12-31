@@ -22,7 +22,7 @@ import { ensureGroupAgentConversation } from '../../../learn/roleWork/roles'
 import { resolveGroupGoalId } from '../../../learn/groupBindings'
 import { buildGroupUserMessage, deliverGroupInbound as deliverGroupEnvelope, runGroupTriage } from '../../../learn/roleWork/groupDelivery'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../../../learn/roleWork/groupTargets'
-import { appendGroupMessage, getGroupChatMessages, getGroupName, groupThreadIdOf, patchGroupMessage, subscribeGroupChat, threadRootIdOf } from '../../../learn/groupChat'
+import { appendGroupMessage, getGroupChat, getGroupChatMessages, getGroupName, groupThreadIdOf, patchGroupMessage, subscribeGroupChat, threadRootIdOf, type GroupChatRecord } from '../../../learn/groupChat'
 import { maybeAutoNameGoal } from '../../../learn/goalTitle'
 import { isTipRequestTestCommand, triggerTipRequestNow } from '../../../learn/tipRequest'
 import type { GroupChatAgent } from '../../agent/panel/GroupChatPanel'
@@ -57,6 +57,8 @@ export interface GroupChatBridge {
   messages: ChannelMessage[]
   /** The current goal's own group name (unrenamed = the default group label). */
   groupName: string
+  /** Current group record for the settings sidebar: created date / bound goal / member ids. */
+  groupRecord: GroupChatRecord | null
   /**
    * User group message: @ picks members; with no @ it goes to the group-message dispatch agent (no
    * default assistant turtle). When threadId is passed, it lands in that comment thread (index
@@ -112,6 +114,11 @@ export function useGroupChatBridge({
     subscribeGroupChat,
     () => (groupId ? getGroupName(groupId) : ''),
     () => '',
+  )
+  const groupRecord = useSyncExternalStore(
+    subscribeGroupChat,
+    () => (groupId ? (getGroupChat(groupId) ?? null) : null),
+    () => null,
   )
   const messages = useMemo(
     () => (groupId ? all.filter((m) => m.kind === 'group' && (m.groupId ?? m.goalId) === groupId) : []),
@@ -455,6 +462,7 @@ export function useGroupChatBridge({
   return {
     messages,
     groupName,
+    groupRecord,
     send,
     triageFallback: currentFallback,
     assignTriageFallback,

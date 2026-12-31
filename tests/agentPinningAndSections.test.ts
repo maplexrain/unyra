@@ -146,23 +146,36 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(buildDesignerSystem()).toContain(SHARED_AGENT_PREFIX)
   })
 
-  it('getAgentPromptSections 为所有声部产出结构化的分段，且基座段置顶', () => {
-    // Tutor turtle: the role layer compresses into three sections "execution base + my capabilities + role division"
+  it('getAgentPromptSections 为所有声部产出结构化的分段，且通用/学习基座段置顶', () => {
+    // Tutor turtle: generic execution base + learning execution base + my capabilities + role division
     const tutorSections = getAgentPromptSections('tutor')
-    expect(tutorSections.length).toBeGreaterThanOrEqual(3)
-    expect(tutorSections.slice(0, 3).map((s) => s.title)).toEqual(['Execution base', 'My capabilities', 'Role division'])
+    expect(tutorSections.length).toBeGreaterThanOrEqual(4)
+    expect(tutorSections.slice(0, 4).map((s) => s.title)).toEqual([
+      'Generic execution base',
+      'Learning execution base',
+      'My capabilities',
+      'Role division',
+    ])
     expect(tutorSections[0]!.pinned).toBe(true)
-    expect(tutorSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
-    expect(tutorSections[0]!.content).toContain('<tool_capabilities>')
+    expect(tutorSections[0]!.content.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
+    expect(tutorSections[0]!.content).toContain('<collaboration_rules>')
     expect(tutorSections[0]!.isCommon).toBe(true)
     expect(tutorSections[1]!.pinned).toBe(true)
-    expect(tutorSections[1]!.content).toContain('<my_capabilities>')
+    expect(tutorSections[1]!.isCommon).toBe(true)
+    expect(tutorSections[1]!.content).toContain('<tool_capabilities>')
+    expect(tutorSections[1]!.content).not.toContain('<learning_rules>')
+    expect(tutorSections[1]!.content).toContain('<tool_capabilities>')
+    expect([tutorSections[0]!.content, tutorSections[1]!.content].join('\n\n').startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+    expect(tutorSections[2]!.pinned).toBe(true)
+    expect(tutorSections[2]!.content).toContain('<my_capabilities>')
 
     // Examiner turtle
     const examinerSections = getAgentPromptSections('examiner')
-    expect(examinerSections[0]!.title).toBe('Execution base')
-    expect(examinerSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+    expect(examinerSections[0]!.title).toBe('Generic execution base')
+    expect(examinerSections[0]!.content.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
+    expect(examinerSections[0]!.content).toContain('<channel_rules>')
     expect(examinerSections[0]!.isCommon).toBe(true)
+    expect(examinerSections[1]!.title).toBe('Learning execution base')
 
     // Each section should have an increasing index and color badge
     for (const s of tutorSections) {

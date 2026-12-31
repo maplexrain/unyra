@@ -414,9 +414,13 @@ function mathInFragment(fragment: string): string {
  * The key is **the source itself**. Built-in fences are fixed implementations compiled into
  * the bundle and do not change at runtime, so cache entries no longer carry a 'plugin
  * version' — the same source always hits the same output.
+ *
+ * Keep enough small entries for a long group-chat page: switching goals mounts dozens of
+ * bubbles at once, and a 64-entry cap evicted earlier bubbles before the same chat was rendered
+ * again after a store update. The 16 MB character budget still bounds memory for huge docs.
  */
-const RENDER_CACHE_MAX_ENTRIES = 64
-const RENDER_CACHE_MAX_CHARS = 6 * 1024 * 1024
+const RENDER_CACHE_MAX_ENTRIES = 512
+const RENDER_CACHE_MAX_CHARS = 16 * 1024 * 1024
 
 const renderCache = new Map<string, string>()
 let renderCacheChars = 0

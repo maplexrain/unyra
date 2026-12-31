@@ -33,19 +33,43 @@ function clip(session: string): string {
   return session.slice(0, MAX_SESSION_LENGTH)
 }
 
+function sessionHash(value: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ code, 0x85ebca6b) >>> 0
+  }
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
+}
+
+/**
+ * HTTP header values only accept ASCII (Latin-1) characters. External agents may use non-ASCII
+ * ids (e.g. Chinese names), and their conversation ids embed that id; passing those straight into
+ * `X-Magpie-Session` makes Node/Electron reject the request with ERR_INVALID_CHAR. Keep printable
+ * ASCII keys as-is (preserving readable deterministic keys) and replace anything else with a
+ * stable ASCII hash so cache affinity still works.
+ */
+export function headerSafeSession(session: string): string {
+  const id = clip(session)
+  if (/^[\x20-\x7e]*$/.test(id)) return id
+  return `unyra:h:${sessionHash(session)}`
+}
+
 /** Session key for one role conversation (stable across its turns and compaction). */
 export function roleCacheSession(agentId: string, conversationId: string): string {
-  return clip(`unyra:role:${agentId}:${conversationId}`)
+  return headerSafeSession(`unyra:role:${agentId}:${conversationId}`)
 }
 
 /** Session key shared by all works dispatched by one agent entity. */
 export function workCacheSession(agentId: string): string {
-  return clip(`unyra:work:${agentId}`)
+  return headerSafeSession(`unyra:work:${agentId}`)
 }
 
 /** Request-header fragment for a cache session; empty when no session is given. */
 export function gatewaySessionHeaders(session?: string): Record<string, string> {
   const id = session?.trim()
   if (!id) return {}
-  return { [MAGPIE_SESSION_HEADER]: clip(id) }
+  return { [MAGPIE_SESSION_HEADER]: headerSafeSession(id) }
 }

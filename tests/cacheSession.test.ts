@@ -72,6 +72,16 @@ describe('gateway cache session keys', () => {
     expect(gatewaySessionHeaders('x'.repeat(200))['X-Magpie-Session']).toHaveLength(MAX_SESSION_LENGTH)
   })
 
+  it('keeps non-ASCII external agent session keys HTTP-header safe', () => {
+    const session = roleCacheSession('新智能体', 'cv:新智能体:goal-1')
+    expect(session).toMatch(/^unyra:h:[0-9a-f]{16}$/)
+    expect(session).not.toMatch(/[^\x20-\x7e]/)
+    expect(session).toBe(roleCacheSession('新智能体', 'cv:新智能体:goal-1'))
+    expect(session).not.toBe(roleCacheSession('新智能体', 'cv:新智能体:goal-2'))
+    expect(gatewaySessionHeaders(session)).toEqual({ 'X-Magpie-Session': session })
+    expect(gatewaySessionHeaders('中文会话')['X-Magpie-Session']).toMatch(/^unyra:h:[0-9a-f]{16}$/)
+  })
+
   it('sends X-Magpie-Session on OpenAI-compatible requests only when a cache session is given', async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(sseResponse()))
     vi.stubGlobal('fetch', fetchMock)

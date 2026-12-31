@@ -29,20 +29,76 @@ describe('agent private session menu model', () => {
 
     const openConversation = vi.fn()
     const newPrivateConversation = vi.fn()
+    const deleteConversation = vi.fn()
+    const openGroup = vi.fn()
     const menu = buildAgentSessionMenu(store, 'tutor', made.conversationId, {
       openConversation,
       newPrivateConversation,
+      deleteConversation,
+      openGroup,
+      activeGroupId: null,
+      groups: [
+        { id: 'grp-goal', name: '高等数学', goalId: first.goal.id, active: false, preview: '不应显示的群消息' },
+        { id: 'grp-free', name: '自由讨论组', goalId: null, active: false, preview: '也不应显示' },
+      ],
     })
 
     expect(menu.conversations.map((c) => c.id)).toEqual([made.conversationId])
+    // No content yet: the private item is marked non-deletable.
+    expect(menu.conversations[0]?.deletable).toBe(false)
     // Group conversations for the goals are not mixed into the private switcher.
     expect(menu.conversations.map((c) => c.id)).not.toContain(`cv:tutor:${first.goal.id}`)
     expect(menu.conversations.map((c) => c.id)).not.toContain(`cv:tutor:${second.goal.id}`)
     expect(menu.activeId).toBe(made.conversationId)
+    // Session switcher also lists group chat sessions (contexts), never message previews.
+    expect(menu.groupChats?.map((g) => g.id)).toEqual(['grp-goal', 'grp-free'])
+    expect(menu.groupChats?.map((g) => g.label)).toEqual(['高等数学', '自由讨论组'])
+    expect(JSON.stringify(menu)).not.toContain('不应显示的群消息')
+    expect(menu.activeGroupId).toBeNull()
 
     menu.onSelect(made.conversationId)
     expect(openConversation).toHaveBeenCalledWith(made.conversationId)
+    menu.onSelectGroup?.('grp-free')
+    expect(openGroup).toHaveBeenCalledWith('grp-free')
+    menu.onDeleteConversation?.(made.conversationId)
+    expect(deleteConversation).toHaveBeenCalledWith(made.conversationId)
     menu.onNew()
     expect(newPrivateConversation).toHaveBeenCalledWith('tutor')
+  })
+
+  it('marks a private chat deletable once it has content, and highlights the active group context', () => {
+    let store: LearnStore = emptyLearnStore()
+    const made = createPrivateConversation(store, 'tutor', 1_700_000_000_000)
+    store = {
+      ...made.store,
+      conversations: made.store.conversations.map((c) => ({
+        ...c,
+        // A non-empty private chat carries a channel message.
+        channels: [{ id: 'c1', kind: 'user', direction: 'in', from: { kind: 'user', id: 'u1', name: 'U' }, to: { kind: 'role', id: 'tutor', name: 'T' }, text: 'hi', ts: 1 }],
+      })),
+    }
+    const actions = {
+      openConversation: vi.fn(),
+      newPrivateConversation: vi.fn(),
+      openGroup: vi.fn(),
+    }
+    let menu = buildAgentSessionMenu(store, 'tutor', made.conversationId, actions)
+    expect(menu.conversations[0]?.deletable).toBe(true)
+
+    const groupConv = createPrivateConversation(store, 'tutor', 1_700_000_000_001)
+    store = {
+      ...groupConv.store,
+      conversations: groupConv.store.conversations.map((c) =>
+        c.id === groupConv.conversationId ? { ...c, groupId: 'grp-1', goalId: 'goal-1' } : c,
+      ),
+    }
+    menu = buildAgentSessionMenu(store, 'tutor', groupConv.conversationId, {
+      ...actions,
+      activeGroupId: null,
+      groups: [{ id: 'grp-1', name: '高等数学', goalId: 'goal-1', active: false, preview: '' }],
+    })
+    expect(menu.activeGroupId).toBe('grp-1')
+    // Group-bound conversations never leak into the private conversation list.
+    expect(menu.conversations.map((c) => c.id)).toEqual([made.conversationId])
   })
 })

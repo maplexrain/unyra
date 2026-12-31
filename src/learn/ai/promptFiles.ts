@@ -58,6 +58,13 @@ interface FilePart {
   inline?: boolean
 }
 
+/** Stable settings-file ids: keep the historic `work-base` / `work-capabilities` ids for compatibility */
+const WORK_SECTION_FILE_IDS: Record<string, string> = {
+  base: 'work-base',
+  learningBase: 'work-learning-base',
+  capabilities: 'work-capabilities',
+}
+
 function builtinParts(agent: AgentProfileId, layer: PromptFileLayer, opts?: PromptAssemblyOptions): FilePart[] {
   if (layer === 'role') {
     return getAgentPromptSections(agent, opts).map((section) => ({
@@ -69,10 +76,10 @@ function builtinParts(agent: AgentProfileId, layer: PromptFileLayer, opts?: Prom
   }
   const sections = workSystemSections(agent, opts)
   return WORK_SYSTEM_SECTION_ORDER.map((id) => ({
-    id: `work-${id}`,
+    id: WORK_SECTION_FILE_IDS[id] ?? `work-${id}`,
     name: WORK_SYSTEM_SECTION_TITLES[id],
     content: sections[id],
-    ...(id === 'base' ? { pinned: true } : {}),
+    ...(id === 'base' || id === 'learningBase' ? { pinned: true } : {}),
   })).filter((part) => part.content.trim())
 }
 
@@ -129,7 +136,7 @@ export function listPromptFiles(
   inlinePrompts: AgentPrompt[] = [],
   /**
    * Owning Agent for a built-in section. Defaults to the agent itself: built-in roles get the full
-   * role face, external agents get the blank 'shared execution base only' face; external files and
+   * role/work face, external agents get the generic execution base only; external files and
    * order are always computed by the agent's own id.
    */
   builtinAgent: AgentProfileId = agent,

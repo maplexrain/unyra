@@ -5,6 +5,10 @@ export interface RosterGroupChat {
   name: string
   /** Bound goal, or null for an independent group */
   goalId: string | null
+  /** Uploaded group avatar path, when the group has a custom avatar */
+  avatar?: string
+  /** Current member ids for the avatar stack; absent = unknown/legacy, show all agents */
+  memberIds?: string[]
   /** Whether this group is the currently visible group chat */
   active: boolean
   /** Latest message preview */

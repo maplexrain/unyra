@@ -31,8 +31,9 @@ import {
 } from '../../agent/types'
 import type { ExamToolDeps } from '../../agent/tools'
 import { hasApiKey, loadAiSettings } from '../../ai/settings'
+import { loadAgentSettings } from '../../agent/settings'
 import { roleCacheSession } from '../../ai/cacheSession'
-import { type AgentVoice } from '../../agent/agentProfile'
+import { profileOf, type AgentVoice } from '../../agent/agentProfile'
 import { setEffortContextProbe } from '../effortGuard'
 import type { LearnStore } from '../types'
 import { conversationById, nodeById } from '../v4/view'
@@ -45,7 +46,7 @@ import { activeMessages } from '../compact'
 import { missingPromptModules, promptModuleMessage, type PromptModule } from '../ai/promptModules'
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { RoleWorkDispatcher } from '../roleWork/dispatch'
-import { roleOfConversation } from '../roleWork/roles'
+import { roleOfConversation, turnIdentityOf } from '../roleWork/roles'
 import {
   flushChannelInbox,
   setRoleWorkDispatcher,
@@ -293,9 +294,14 @@ export function useAgent(opts: {
        * dialogue writes no voice, same shape as old data).
        */
       const existing = existingBefore
-      const voice: AgentVoice = existing
-        ? (roleOfConversation(existing) as AgentVoice)
-        : (target.voice ?? 'tutor')
+      // Role identity: an external agent keeps its own entity id (`agentId`) and speaks the base
+      // role's voice; never store an external id in `Conversation.voice`.
+      const roleId: AgentProfileId = existing
+        ? roleOfConversation(existing)
+        : ((target.agentId ?? target.voice ?? 'tutor') as AgentProfileId)
+      const turnIdentity = turnIdentityOf(roleId, profileOf(loadAgentSettings(), roleId))
+      const voice: AgentVoice = turnIdentity.voice
+      const externalId = turnIdentity.agentId
       /**
        * Channel strong binding: whichever channel this turn starts from, that channel is bound
        * to this conversation. Its lifecycle is swapped only at **the next loop's start** (not
@@ -307,13 +313,23 @@ export function useAgent(opts: {
         id: target.conversationId,
         ...(target.goalId ? { goalId: target.goalId } : {}),
         ...(target.groupId ? { groupId: target.groupId } : {}),
+        ...(externalId ? { agentId: externalId } : {}),
         messages: [] as ConversationMessage[],
         createdAt: Date.now(),
         updatedAt: Date.now(),
         // The first turn that takes over the voice writes the conversation to disk and marks the voice here (tutor dialogue writes no voice, same shape as legacy data)
         ...(voice !== 'tutor' ? { voice } : {}),
       }
-      if (voice !== 'tutor' && !conv.voice) conv = { ...conv, voice }
+      if (externalId) {
+        // Heal conversations written by the old bug (`voice` held the external id): move identity to agentId.
+        conv = {
+          ...conv,
+          agentId: (conv.agentId ?? externalId) as unknown as string,
+          ...(voice !== 'tutor' ? { voice } : { voice: undefined }),
+        }
+      } else if (voice !== 'tutor' && !conv.voice) {
+        conv = { ...conv, voice }
+      }
       // Entry assembly (current user message + persona / format / profile refills, plus system prompt
       // freezing and inflight marker) lives entirely in assembleTurnEntry; here only the assembled conversation comes back and is persisted.
       const entry = assembleTurnEntry({
@@ -363,7 +379,7 @@ export function useAgent(opts: {
       const rig = rigTurnTools({
         getLatest,
         set,
-        target,
+        target: externalId ? { ...target, agentId: externalId, voice } : target,
         channel,
         settings,
         agentSettings: entry.agentSettings,
@@ -725,6 +741,7 @@ export function useAgent(opts: {
             conversationId: req.conversationId,
             groupId: conv.groupId ?? null,
             voice,
+            ...(conv.agentId ? { agentId: conv.agentId } : {}),
           },
           req.text,
           false,
@@ -756,6 +773,7 @@ export function useAgent(opts: {
             conversationId: req.conversationId,
             groupId: conv.groupId ?? null,
             voice,
+            ...(conv.agentId ? { agentId: conv.agentId } : {}),
           },
           req.text,
           true,

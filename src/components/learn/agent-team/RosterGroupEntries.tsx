@@ -1,12 +1,15 @@
 /**
  * All global group chats rendered alongside the agent roster (side card list, narrow top bar,
  * collapsed rail). Every goal's group chat and every independent group is listed here, so the
- * list itself does not depend on the active learning goal.
+ * list itself does not depend on the active learning goal. Renaming is intentionally absent:
+ * group names can only be changed through the group settings drawer.
  */
-import { useState } from 'react'
-import { Pencil } from 'lucide-react'
+import { useState, type MouseEvent } from 'react'
 import { t } from '../../../i18n'
+import ConfirmDialog from '../../ConfirmDialog'
 import { GroupAvatarStack, type GroupAvatarAgent } from './GroupAvatarStack'
+import { GoalGlyph, GroupChatGlyph } from './GroupChatGlyphs'
+import { GroupContextMenu } from './GroupContextMenu'
 import type { RosterGroupChat } from './rosterGroupTypes'
 
 export function RosterGroupEntries({
@@ -14,28 +17,66 @@ export function RosterGroupEntries({
   groups,
   agents,
   onOpenGroup,
-  onRenameGroup,
+  onOpenGroupSettings,
+  onDeleteGroup,
 }: {
   variant: 'side' | 'top' | 'collapsed'
   groups: readonly RosterGroupChat[]
   agents: readonly GroupAvatarAgent[]
   onOpenGroup: (groupId: string) => void
-  onRenameGroup?: (groupId: string, name: string) => void
+  /** Clicking a group avatar opens the chat and its settings drawer */
+  onOpenGroupSettings?: (groupId: string) => void
+  /** Confirmed delete of one group chat (goal-bound groups also remove their goal) */
+  onDeleteGroup?: (groupId: string) => void
 }) {
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  const [menu, setMenu] = useState<{ groupId: string; groupName: string; x: number; y: number } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<RosterGroupChat | null>(null)
 
   if (!groups.length) return null
 
-  const startRename = (group: RosterGroupChat) => {
-    if (!onRenameGroup) return
-    setDraft(group.name)
-    setRenamingId(group.id)
+  const openMenu = (event: MouseEvent, group: RosterGroupChat) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setMenu({ groupId: group.id, groupName: group.name, x: event.clientX, y: event.clientY })
   }
-  const commitRename = (group: RosterGroupChat) => {
-    onRenameGroup?.(group.id, draft)
-    setRenamingId(null)
-  }
+
+  const overlays = (
+    <>
+      <GroupContextMenu
+        menu={menu}
+        onOpenSettings={onOpenGroupSettings ?? onOpenGroup}
+        onDelete={
+          onDeleteGroup
+            ? (groupId) => {
+                const target = groups.find((group) => group.id === groupId)
+                if (target) setDeleteTarget(target)
+              }
+            : undefined
+        }
+        onClose={() => setMenu(null)}
+      />
+      {deleteTarget ? (
+        <ConfirmDialog
+          z="z-[90]"
+          title={deleteTarget.goalId ? t('Delete group chat and goal') : t('Delete group chat')}
+          message={
+            deleteTarget.goalId
+              ? t(
+                  'Delete "{0}" and its bound learning goal?\nThis permanently removes the group chat, the learning goal and its contents.',
+                  deleteTarget.name,
+                )
+              : t('Delete "{0}"?\nMessages and group settings will be removed permanently.', deleteTarget.name)
+          }
+          confirmLabel={t('Delete')}
+          onConfirm={() => {
+            onDeleteGroup?.(deleteTarget.id)
+            setDeleteTarget(null)
+          }}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      ) : null}
+    </>
+  )
 
   if (variant === 'top') {
     return (
@@ -49,6 +90,7 @@ export function RosterGroupEntries({
             aria-pressed={group.active}
             title={group.name}
             onClick={() => onOpenGroup(group.id)}
+            onContextMenu={(e) => openMenu(e, group)}
             className={
               'flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-[11.5px] transition ' +
               (group.active
@@ -56,10 +98,19 @@ export function RosterGroupEntries({
                 : 'border-transparent text-ink-soft hover:bg-line/45 hover:text-ink')
             }
           >
-            <GroupAvatarStack agents={agents} size={22} />
+            <GroupAvatarStack agents={agents} size={22} avatar={group.avatar} />
+            <span data-group-chat-glyph className="flex shrink-0">
+              <GroupChatGlyph size={14} />
+            </span>
+            {group.goalId ? (
+              <span data-group-goal-glyph title={t('Goal group chat')} className="flex shrink-0">
+                <GoalGlyph size={12} />
+              </span>
+            ) : null}
             <span className="max-w-[160px] truncate font-medium">{group.name}</span>
           </button>
         ))}
+        {overlays}
       </>
     )
   }
@@ -76,6 +127,7 @@ export function RosterGroupEntries({
             aria-pressed={group.active}
             title={group.name}
             onClick={() => onOpenGroup(group.id)}
+            onContextMenu={(e) => openMenu(e, group)}
             className={
               'flex h-10 w-10 items-center justify-center rounded-full border transition ' +
               (group.active
@@ -83,9 +135,10 @@ export function RosterGroupEntries({
                 : 'border-transparent text-ink-soft hover:bg-line/45 hover:text-ink')
             }
           >
-            <GroupAvatarStack agents={agents} size={30} />
+            <GroupAvatarStack agents={agents} size={30} avatar={group.avatar} />
           </button>
         ))}
+        {overlays}
       </>
     )
   }
@@ -101,6 +154,7 @@ export function RosterGroupEntries({
           role="button"
           tabIndex={0}
           onClick={() => onOpenGroup(group.id)}
+          onContextMenu={(e) => openMenu(e, group)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault()
@@ -114,58 +168,42 @@ export function RosterGroupEntries({
               : 'border-transparent text-ink-soft hover:border-line/60 hover:bg-card/55 hover:text-ink')
           }
         >
-          <GroupAvatarStack agents={agents} size={60} />
+          {(() => {
+            const visibleAgents = group.memberIds
+              ? agents.filter((agent) => group.memberIds!.includes(agent.id))
+              : agents
+            return (
+              <button
+                type="button"
+                data-group-avatar={group.id}
+                aria-label={t('Group settings')}
+                title={t('Group settings')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  ;(onOpenGroupSettings ?? onOpenGroup)(group.id)
+                }}
+                className="shrink-0 rounded-2xl transition hover:ring-2 hover:ring-seal/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-seal/35"
+              >
+                <GroupAvatarStack agents={visibleAgents} size={60} avatar={group.avatar} />
+              </button>
+            )
+          })()}
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1">
-              {renamingId === group.id ? (
-                <input
-                  autoFocus
-                  value={draft}
-                  maxLength={40}
-                  aria-label={t('Group chat name')}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onBlur={() => commitRename(group)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      commitRename(group)
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault()
-                      setRenamingId(null)
-                    }
-                  }}
-                  className="min-w-0 flex-1 rounded-md border border-seal/40 bg-card px-1.5 py-0.5 text-[13px] font-semibold text-ink-strong outline-none"
-                />
-              ) : (
-                <button
-                  type="button"
-                  onDoubleClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    startRename(group)
-                  }}
-                  className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-strong"
-                  title={t('Double-click to rename group chat')}
-                >
-                  {group.name}
-                </button>
-              )}
-              {onRenameGroup && renamingId !== group.id ? (
-                <button
-                  type="button"
-                  aria-label={t('Rename group chat')}
-                  title={t('Rename group chat')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    startRename(group)
-                  }}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-faint opacity-0 transition hover:bg-line/50 hover:text-ink group-hover:opacity-100"
-                >
-                  <Pencil size={11} />
-                </button>
+              <span data-group-chat-glyph className="flex shrink-0 text-ink-strong">
+                <GroupChatGlyph size={15} />
+              </span>
+              {group.goalId ? (
+                <span data-group-goal-glyph title={t('Goal group chat')} className="flex shrink-0 text-ink-strong">
+                  <GoalGlyph size={13} />
+                </span>
               ) : null}
+              <span
+                title={group.name}
+                className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-strong"
+              >
+                {group.name}
+              </span>
             </div>
             {group.preview ? (
               <div className="mt-0.5 truncate text-[11px] text-ink-faint">{group.preview}</div>
@@ -173,6 +211,7 @@ export function RosterGroupEntries({
           </div>
         </div>
       ))}
+      {overlays}
     </>
   )
 }

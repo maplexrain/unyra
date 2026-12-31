@@ -4,9 +4,11 @@
  * Selection discipline (finalized by the user): the APIs and workflows exposed in the
  * prompt depend on which ones that role actually holds — no extra groups are stuffed into
  * P0 for prefix caching. So P0 holds only what is verbatim true for every current role:
- * execution mechanism and sandbox discipline, general discipline, speaking style, role
- * collaboration, and channels. The compact procedure is a turn-level tail block
- * (`roleCompactionBlockFor`) appended at the end of the role prompt, not part of P0.
+ * execution mechanism and sandbox discipline, speaking style, role-work collaboration,
+ * and channel routing. These are this project's agent architecture (task-general, NOT
+ * learning business), so built-in and external agents share them. The compact procedure is a
+ * turn-level tail block (`roleCompactionBlockFor`) appended at the end of the role prompt, not
+ * part of P0.
  *
  * The API cheat sheet is **not packed into P0**; it is split into two sections right after
  * P0:
@@ -66,26 +68,7 @@ export const NODE_PATH_NOTE =
  */
 export const ALL_AGENTS_COMMON_PREFIX = promptBlock('agent_common', AGENT_COMMON_GUIDE)
 
-/**
- * Role-layer shared prefix in full (P0): every role's system prompt starts with it
- * (byte-identical).
- *
- * Block order (finalized 2026-12-02, cache order 2026-12-20): universal prefix -> **speaking
- * style** -> outbound collaboration -> channels. The compact procedure is a turn-level block
- * (`roleCompactionBlockFor`) appended at the very end of the role prompt, so toggling it on a
- * compact turn never invalidates the static shared prefix.
- *
- * Why speaking style sits before collaboration and still in P0: it is a byte-identical
- * section for all roles (tone, `---` expansion); putting it in P0 only lengthens the
- * shared prefix and widens cache hit coverage. Meanwhile work does not speak outbound, so
- * it does not go into `<agent_common>` (only execution discipline true for all agents
- * stays there).
- *
- * Right after P0 comes only the **fixed tool cheat sheet** (byte-identical for all roles),
- * then capability self-description and identity positioning; domain APIs, layout, syntax,
- * and workflow procedures enter the work prompt only, not the role (except the fixed
- * networking plane web / fetch).
- */
+/** Generic role-layer agent architecture prefix (role/work collaboration + channels; task-general) */
 export const SHARED_AGENT_PREFIX = [
   ALL_AGENTS_COMMON_PREFIX,
   promptBlock('speaking_style', ROLE_SPEAKING_STYLE),
@@ -94,6 +77,9 @@ export const SHARED_AGENT_PREFIX = [
 ]
   .filter(Boolean)
   .join('\n\n')
+
+/** Generic role execution architecture shared by built-in and external agents */
+export const GENERIC_EXECUTION_BASE = SHARED_AGENT_PREFIX
 
 /**
  * `<compaction_rules>` tail block: appended at the end of the role prompt only on compact /

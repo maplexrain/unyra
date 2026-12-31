@@ -244,11 +244,11 @@ describe('LoginPage：布局重做后的交互契约', () => {
     // The mark sits directly in the lockup (no framed plate / square baseplate around it)
     const lockup = host.querySelector('.login-lockup') as HTMLElement
     expect(lockup).not.toBeNull()
-    const logo = lockup.querySelector('svg.login-logo') as SVGSVGElement
+    const logo = lockup.querySelector('.login-logo') as HTMLElement
     expect(logo).not.toBeNull()
     expect(logo.getAttribute('aria-label')).toBe('Unyra 标志')
-    expect(logo.querySelector('.login-logo__ribbon')).not.toBeNull()
-    expect(logo.querySelector('.login-logo__head')).not.toBeNull()
+    expect(logo.querySelector('.login-logo__mark')).not.toBeNull()
+    expect(logo.getAttribute('style') || '').toContain('logo.svg')
     expect(lockup.querySelector('.login-brand__name')?.textContent).toBe('Unyra')
     // No legacy boxed mark wrapper remains
     expect(host.querySelector('.login-brand__mark')).toBeNull()

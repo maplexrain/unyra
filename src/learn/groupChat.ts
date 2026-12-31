@@ -28,6 +28,8 @@ export interface GroupChatRecord {
   goalId?: string | null
   /** Agents currently in the group. One-way binding: groups own membership, agents do not store group lists */
   agentIds: string[]
+  /** Custom group avatar: user-relative image path under groups/<groupId>/ */
+  avatar?: string
   createdAt: number
   updatedAt: number
 }
@@ -183,6 +185,7 @@ export function ensureGroupChat(input: {
     id: input.id,
     ...(input.name !== undefined ? { name: input.name.trim().slice(0, 40) || undefined } : prev?.name ? { name: prev.name } : {}),
     ...(input.goalId !== undefined ? { goalId: input.goalId } : prev?.goalId ? { goalId: prev.goalId } : {}),
+    ...(prev?.avatar ? { avatar: prev.avatar } : {}),
     agentIds: cleanAgents,
     createdAt: prev?.createdAt ?? input.createdAt ?? now,
     updatedAt: now,
@@ -265,6 +268,38 @@ export function setGroupName(groupId: string, name: string): void {
   emit()
 }
 
+/** Change or clear the group avatar path; roster, header and settings drawer refresh together. */
+export function setGroupAvatar(groupId: string, avatar: string | null): void {
+  const prev = groups[groupId]
+  if (!prev) return
+  const nextAvatar = avatar?.trim() || undefined
+  groups = {
+    ...groups,
+    [groupId]: { ...prev, ...(nextAvatar ? { avatar: nextAvatar } : { avatar: undefined }), updatedAt: Date.now() },
+  }
+  scheduleSave()
+  emit()
+}
+
+/** Delete one group chat and its message ledger; goal and conversation cleanup belong to the caller. */
+export function deleteGroupChat(groupId: string): void {
+  if (!groups[groupId]) return
+  const nextGroups = { ...groups }
+  delete nextGroups[groupId]
+  groups = nextGroups
+  messages = messages.filter(
+    (m) => !(m.kind === 'group' && (m.groupId === groupId || (!m.groupId && m.goalId === groupId))),
+  )
+  const nextNames = { ...groupNames }
+  delete nextNames[groupId]
+  groupNames = nextNames
+  const nextDays = { ...tipRequestDays }
+  delete nextDays[groupId]
+  tipRequestDays = nextDays
+  scheduleSave()
+  emit()
+}
+
 function normalizeGroups(raw: unknown): Record<string, GroupChatRecord> {
   if (!raw || typeof raw !== 'object') return {}
   const out: Record<string, GroupChatRecord> = {}
@@ -279,6 +314,7 @@ function normalizeGroups(raw: unknown): Record<string, GroupChatRecord> {
       id,
       ...(typeof g.name === 'string' && g.name.trim() ? { name: g.name.trim().slice(0, 40) } : {}),
       ...(typeof g.goalId === 'string' && g.goalId.trim() ? { goalId: g.goalId } : {}),
+      ...(typeof g.avatar === 'string' && g.avatar.trim() ? { avatar: g.avatar.trim() } : {}),
       agentIds: agentIds.filter((x, i, list) => list.indexOf(x) === i),
       createdAt: typeof g.createdAt === 'number' ? g.createdAt : now,
       updatedAt: typeof g.updatedAt === 'number' ? g.updatedAt : now,

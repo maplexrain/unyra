@@ -3,10 +3,10 @@
  * No external network connection: all styles and scripts are inlined, so it loads quickly offline
  * over the LAN.
  *
- * The header mark lives in ./brandMark (same geometry as the desktop Logo); this file only handles
+ * The header mark lives in ./brandMark (the shared brand bitmap); this file only handles
  * layout assembly.
  */
-import { BRAND_MARK_SVG } from './brandMark'
+import { BRAND_MARK_HTML } from './brandMark'
 import { t } from '../i18n'
 
 export function getMobileHtml(serverName = t('Unyra')): string {
@@ -61,18 +61,19 @@ export function getMobileHtml(serverName = t('Unyra')): string {
       gap: 10px;
     }
     .logo-icon {
-      width: 52px;
-      height: 32px;
+      width: 40px;
+      height: 40px;
       display: flex;
       align-items: center;
       justify-content: center;
+      border-radius: 8px;
+      overflow: hidden;
     }
-    /* Logo: same geometry as the desktop app; color follows this page's accent (svg all use currentColor) */
-    .logo-icon svg {
+    .logo-icon img {
       width: 100%;
       height: 100%;
+      object-fit: cover;
       display: block;
-      color: var(--primary);
     }
     .brand-title {
       font-size: 17px;
@@ -355,7 +356,7 @@ export function getMobileHtml(serverName = t('Unyra')): string {
 <body>
   <header>
     <div class="brand">
-      <div class="logo-icon" role="img" aria-label="${t('Unyra')}">${BRAND_MARK_SVG}</div>
+      <div class="logo-icon" role="img" aria-label="${t('Unyra')}">${BRAND_MARK_HTML}</div>
       <div class="brand-title">${serverName} ${t('Transfer')}</div>
     </div>
     <div class="status-badge">

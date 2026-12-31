@@ -113,7 +113,7 @@ export function rigTurnTools(io: {
   const { getLatest, set, target, settings, agentSettings, wfParams, examDeps, afterNodeEdit, uiRef, browserFnRef, askWaitersRef, askExpandedRef, setPendingAsk, onNoticeRef, workManager } = io
   const voice = io.voice ?? 'tutor'
   /** An external agent still speaks the base role's voice in the conversation, but profile / entity / workflow are taken by its own id */
-  const agentId = target.agentId ?? voice
+  const agentId = (target.agentId ?? voice) as AgentProfileId
   const profile = profileOf(agentSettings, agentId)
   const baseVoice = baseVoiceOfAgent(agentId, profile)
   const roleAdditions = apiAdditionsOf(profile, 'role')
@@ -212,7 +212,7 @@ export function rigTurnTools(io: {
      * 数据中转站的操作者：角色层记 role（voice + 显示名），日志里能直接看出是谁读写的；
      * work 层会用自己的 relayFor 覆盖成 work 身份。
      */
-    relayActor: () => ({ kind: 'role', id: voice, name: roleEntity.name }),
+    relayActor: () => ({ kind: 'role', id: agentId, name: roleEntity.name }),
     /*
      * 节点认领身份：这是角色实体（tutor/designer/examiner…），不是 work id；work 层继承同一身份，
      * 所以角色和它派出的 work 可以接力编辑同一个节点，而另一个 agent 会被挡住。
@@ -349,7 +349,7 @@ export function rigTurnTools(io: {
   const roleNameOf = (role: AgentProfileId): string => agentNameOf(profileOf(agentSettings, role), role)
   let interactiveApi: Record<string, unknown> = {}; const interactiveHost = createInteractiveHost(() => interactiveApi)
   sandboxBase.chat = createChatOps({
-    roleId: voice as AgentProfileId,
+    roleId: agentId,
     roleName,
     conversationId: target.conversationId,
     ...(target.goalId ? { goalId: target.goalId } : {}),
@@ -419,7 +419,7 @@ export function rigTurnTools(io: {
        */
       const textIds = mentionedRoleIdsOf(text, mentionRoles)
       const mentionsUser = mentionsUserInGroup(text, userPeer().name)
-      const selfMentionError = groupSelfMentionError(textIds, voice, roleNameOf(voice))
+      const selfMentionError = groupSelfMentionError(textIds, agentId, roleNameOf(agentId))
       if (selfMentionError) return { ok: false, error: selfMentionError }
       let ids: AgentProfileId[] = textIds
       if (!ids.length) {
@@ -436,7 +436,7 @@ export function rigTurnTools(io: {
               })
               .filter((id): id is AgentProfileId => Boolean(id))
             if (ids.length !== rawIds.length) return { ok: false, error: 'Group chat @ target role id / name is invalid.' + rosterHint }
-            const rawSelfError = groupSelfMentionError(ids, voice, roleNameOf(voice))
+            const rawSelfError = groupSelfMentionError(ids, agentId, roleNameOf(agentId))
             if (rawSelfError) return { ok: false, error: rawSelfError }
             for (const id of ids) {
               if (!hasMentionOf(text, [roleNameOf(id), DEFAULT_AGENT_NAME[id]])) {
@@ -461,8 +461,8 @@ export function rigTurnTools(io: {
           ? (rawMention as AgentProfileId)
           : AGENT_ROLE_IDS.find((id) => roleNameOf(id) === rawMention || DEFAULT_AGENT_NAME[id] === rawMention)
         if (!mentionId) return { ok: false, error: 'Invalid mention target role id / name.' + rosterHint }
-        if (mentionId === voice) {
-          return { ok: false, error: `You cannot mention yourself (${roleNameOf(voice)}) in group chat; mention another member instead.` }
+        if (mentionId === agentId) {
+          return { ok: false, error: `You cannot mention yourself (${roleNameOf(agentId)}) in group chat; mention another member instead.` }
         }
         if (!ids.includes(mentionId)) {
           return { ok: false, error: `The mentioned ${roleNameOf(mentionId)} must also appear in the body as \`@${roleNameOf(mentionId)} \`.` }
@@ -471,7 +471,7 @@ export function rigTurnTools(io: {
       if (silent && mentionId) {
         return { ok: false, error: 'A silent report cannot carry mention: it only enters context and does not activate the target.' }
       }
-      const from = peerOf('agent', voice, roleName)
+      const from = peerOf('agent', agentId, roleName)
       // With no @ in the body, no default delivery to the Dispatcher anymore: an agent's group remark may be just for the group to hear.
       const mentionPeers = ids.map((id) => peerOf('agent', id, roleNameOf(id)))
       const activePeer = mentionId ? mentionPeers.find((p) => p.id === mentionId) : undefined
@@ -521,7 +521,7 @@ export function rigTurnTools(io: {
       // Leave an outbound flow entry on this side's mind too (group-chat layer opens separately, not mixed into private chat)
       appendChannel(target.conversationId, groupMsg)
       for (const id of ids) {
-        if (id === voice) continue
+        if (id === agentId) continue
         const targetConvId = resolveRole(id, goalId) ?? ensureRole(id, goalId)
         deliverGroupInbound({
           message: groupMsg,
@@ -564,7 +564,7 @@ export function rigTurnTools(io: {
     conversationId: target.conversationId,
     getConversation: () => getLatest().conversations.find((c) => c.id === target.conversationId) ?? null,
     appendChannel,
-    roleId: voice as AgentProfileId,
+    roleId: agentId,
     roleName,
     goalId: target.goalId,
     turnDelivery: turnDeliverySnapshot,
@@ -627,7 +627,7 @@ export function rigTurnTools(io: {
         channel === 'group'
           ? [...(conv?.channels ?? [])].reverse().find((m) => m.kind === 'group')?.threadId
           : undefined
-      const from = peerOf('agent', voice, roleName)
+      const from = peerOf('agent', agentId, roleName)
       const to = channel === 'group' ? groupPeer() : userPeer()
       const askMessage = outboundEnvelope({
         channel,

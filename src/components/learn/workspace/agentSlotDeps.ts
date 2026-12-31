@@ -57,4 +57,10 @@ export interface AgentSlotDeps {
   groupId?: string
   /** Whether to persist the side-bar collapse state to localStorage (set false inside the transmission pane, to avoid affecting the original tab). */
   persistLayout?: boolean
+  /** Create a new learning goal from the roster's create-goal button */
+  onCreateGoal?: () => void
+  /** Toggle the global floating resource explorer from goal-bound group chats */
+  onToggleExplorer?: () => void
+  /** Open the topology overlay for a goal-bound group chat's goal */
+  onOpenTopology?: (goalId: string) => void
 }

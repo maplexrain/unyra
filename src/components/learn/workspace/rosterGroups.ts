@@ -28,7 +28,7 @@ export function buildRosterGroups(input: {
   const out: RosterGroupChat[] = []
   const seen = new Set<string>()
 
-  const push = (id: string, goalId: string | null, name: string) => {
+  const push = (id: string, goalId: string | null, name: string, avatar?: string, memberIds?: string[]) => {
     if (!id || seen.has(id)) return
     seen.add(id)
     const groupMessages = messages.filter(
@@ -37,6 +37,8 @@ export function buildRosterGroups(input: {
     out.push({
       id,
       goalId,
+      ...(avatar ? { avatar } : {}),
+      ...(memberIds ? { memberIds } : {}),
       name,
       active: groupActive && id === activeGroupId,
       preview: groupPreviewOf(groupMessages, previewAgents),
@@ -53,13 +55,13 @@ export function buildRosterGroups(input: {
     const groupId = goal.groupChatId || record?.id || goal.id
     const name =
       goal.title?.trim() || goal.question?.trim() || record?.name?.trim() || t('Untitled goal')
-    push(groupId, goal.id, name)
+    push(groupId, goal.id, name, record?.avatar, record?.agentIds)
   }
 
   // Then independent group chats (and groups whose bound goal no longer exists), insertion order.
   for (const record of records) {
     if (record.goalId && goalsById.has(record.goalId)) continue
-    push(record.id, null, record.name?.trim() || t('Group'))
+    push(record.id, null, record.name?.trim() || t('Group'), record.avatar, record.agentIds)
   }
 
   return out

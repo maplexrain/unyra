@@ -341,6 +341,22 @@ class LanTransferServer {
       return
     }
 
+    if (pathname === '/logo-badge.png') {
+      const logoFile = [
+        path.join(__dirname, '..', 'dist', 'logo-badge.png'),
+        path.join(__dirname, '..', 'public', 'logo-badge.png'),
+        path.join(__dirname, '..', '..', 'public', 'logo-badge.png'),
+      ].find((candidate) => fs.existsSync(candidate))
+      if (logoFile) {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' })
+        fs.createReadStream(logoFile).pipe(res)
+        return
+      }
+      res.writeHead(404)
+      res.end()
+      return
+    }
+
     if (pathname === '/api/status') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify(this.getStatus()))

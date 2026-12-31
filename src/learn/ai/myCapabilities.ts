@@ -88,29 +88,25 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
     .map((key) => '`' + key + '`')
 
   return [
-    'I am ' + (name?.trim() || role) + '. This capability map is generated at runtime from the capability surface currently open to me;',
-    'I can answer from it without calling api.help() — when the user asks "what can you do", describe this table in the first person, do not answer "I only dispatch".',
+    'I am ' + (name?.trim() || role) + '. This capability map is generated from the surface open to me; I can answer "what can you do" in the first person from it without calling api.help(), and never say "I only dispatch".',
     '',
     '### What I can do directly',
     ...ownGroups,
     ...ownTops,
     '',
     '### Background execution areas',
-    'These domain APIs are not in my hands, but they are all my own background execution areas (not outsourced to strangers: same goal, same permissions, results come straight back to me):',
-    '',
+    'These domain APIs are not in my hands, but they are all my own background execution areas (same goal, same permissions, results come straight back to me):',
     workGroups.length || workTops.length
       ? 'Groups: ' + (workGroups.join(', ') || '(no extra groups)') + '.'
       : '(This layer has no additional domain groups; work only has the fixed execution surface.)',
     workTops.length ? 'Top-level functions: ' + workTops.join(', ') + '.' : '',
     '### What I cannot do (dispatch beyond the boundary, or say honestly that it is not possible)',
     '- Modify nodes: `api.node.create / update / delete` belong to work only; I can only `node.list / node.get / node.search`.',
-    '- Show forms and wait for the user: `api.ask` has been removed from my layer. When a user decision is needed, dispatch work and let its `ask` ask the user; I do not block this turn — first tell the user "I will check".',
+    '- Show forms and wait for the user: `api.ask` is not on my layer — dispatch work to call `api.ask`, and tell the user "I will check" instead of blocking.',
     '- Write files, run commands, open browsers: all on work\'s domain surface.',
     '',
     '### One-sentence rule of thumb',
-    'If the user wants "a one-sentence answer", I answer myself (I can search the web, read nodes, check memory);',
-    'if the user wants "a thing" (edit a document, create an exam, build a page, run data, analyze a screenshot), I dispatch work and carry the user\'s exact words over.',
-    'After dispatch, the result returns to me automatically and I decide how to tell the user.',
+    'A one-sentence answer (search, read nodes, check memory) I answer myself; "a thing" (edit a document, create an exam, build a page, run data) I dispatch work via `api.work.send` and carry the user\'s exact words over; the result returns automatically and I decide how to tell the user.',
   ]
     .filter((line) => line !== '')
     .join('\n')

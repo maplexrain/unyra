@@ -8,7 +8,7 @@
  * switching entirely.
  */
 
-import { memo, type ComponentProps } from 'react'
+import { memo, useState, type ComponentProps } from 'react'
 import AgentPanel from '../../agent/AgentPanel'
 
 export type AgentPanelProps = ComponentProps<typeof AgentPanel>
@@ -56,6 +56,15 @@ export const AgentTabPane = memo(function AgentTabPane({
   tabKey,
   ...panelProps
 }: AgentTabPaneProps) {
+  /*
+   * Keepalive tabs stay mounted after their first activation, but mounting every hidden pane on
+   * initial page mount is expensive: opening a goal's group chat also mounted each of that goal's
+   * private agent conversations behind `hidden` (hundreds of MarkdownView / message rows). Defer
+   * those panels until they are actually shown once; later switches still keep their state.
+   */
+  const [mounted, setMounted] = useState(panelProps.active)
+  if (panelProps.active && !mounted) setMounted(true)
+  if (!mounted) return null
   return (
     <div
       key={tabKey}

@@ -104,11 +104,13 @@ export function useAgentActions(deps: {
 
           if (effectiveConvId) {
             // The voice follows the conversation (agent team division): the currently displayed one may be a working conversation carrying another voice
+            const effectiveConv = conversationById(s, effectiveConvId)
             t = {
               goalId: effectiveGoalId,
               nodeId: effectiveNodeId || null,
               conversationId: effectiveConvId,
-              voice: roleOfConversation(conversationById(s, effectiveConvId)) as AgentVoice,
+              voice: roleOfConversation(effectiveConv) as AgentVoice,
+              ...(effectiveConv?.agentId ? { agentId: effectiveConv.agentId } : {}),
             }
           }
         }
@@ -411,6 +413,7 @@ export function useAgentActions(deps: {
       nodeId: goal?.rootNodeId || null,
       conversationId: id,
       voice: roleOfConversation(conv) as AgentVoice,
+      ...(conv.agentId ? { agentId: conv.agentId } : {}),
     }
     setCompactingConv(id)
     try {
@@ -468,6 +471,9 @@ export function useAgentActions(deps: {
               nodeId: nodeId || null,
               conversationId,
               voice: roleOfConversation(conversationById(getLatest(), conversationId)) as AgentVoice,
+              ...(conversationById(getLatest(), conversationId)?.agentId
+                ? { agentId: conversationById(getLatest(), conversationId)!.agentId }
+                : {}),
             }
           : null)
       if (!tgt) return

@@ -207,21 +207,12 @@ export async function hydrateAgentSkills(uid: string | null): Promise<void> {
   await refreshAgentSkills()
 }
 
-const SKILL_RULES = [
-  '### Available skills (minimal YAML frontmatter already injected; body not injected)',
-  'The `frontmatter` under each entry is the YAML header of its SKILL.md (only name / description / aliases), enough to decide whether to use it for this job.',
-  'Built-in skills live in the read-only virtual directory `@unyra`: global skills at `@unyra/skills/<dir>`, agent skills at `@unyra/agents/<agent-id>/skills/<dir>`. External skills live under the current agent\'s `skills` directory from `api.pathlist()`. Each `<skill dir="...">` entry already carries the exact path to read.',
-  'To use a skill: `api.files.read` the `<dir>/SKILL.md` body (procedure and references, read on demand) → follow it with `api.files.read` for references/ and `api.process.run` for scripts/. Built-in skills are read-only; never try to write, edit, move, or delete them.',
-  'Do not assume the body content or guess usage from frontmatter; read the body before acting.',
-].join('\n')
-
 /**
- * The segment composed into the work system prompt (**frontmatter only**).
+ * The segment composed into the work system prompt (**frontmatter blocks only**).
  *
- * Empty string returned = this agent has no skill (the caller just composes an empty
- * entry).
- * The directory writes an absolute path: the model can files.read it directly, no second
- * composition needed.
+ * Usage rules live once in the work base's conditional `<skill_rules>` block, so this
+ * function intentionally emits only `<skill dir="...">` entries (no second rules copy).
+ * Empty string returned = this agent has no skill (the caller just composes an empty entry).
  */
 export function skillFrontmatterSection(agentId: string): string {
   const list = skillsOfAgent(agentId)
@@ -234,7 +225,7 @@ export function skillFrontmatterSection(agentId: string): string {
       '</skill>',
     ].join('\n')
   })
-  return [SKILL_RULES, ...blocks].join('\n\n')
+  return blocks.join('\n\n')
 }
 
 /**

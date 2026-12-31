@@ -28,7 +28,6 @@ describe('顶栏教程按钮', () => {
           onOpenUpdate: vi.fn(),
           onOpenNotice: vi.fn(),
           onToast: vi.fn(),
-          hasActiveGoal: false,
           tools: React.createElement('span', { 'data-test': 'tools-probe' }),
         }),
       )

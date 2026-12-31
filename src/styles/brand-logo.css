@@ -1,0 +1,21 @@
+/* App brand mark: public/logo.svg as an alpha mask filled with a theme-derived accent gradient.
+   The artwork therefore follows theme switches and custom accent colors instead of showing fixed
+   indigo pixels. Geometry mirrors lib/brandLogo.ts (1024² source, crop x=176 y=220 w=672 h=576,
+   aspect 7:6) so `--logo-mark-h` is the visible mark height. */
+.moji-logo {
+  display: inline-block;
+  width: calc(var(--logo-mark-h, 20px) * 7 / 6);
+  height: var(--logo-mark-h, 20px);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-seal) 62%, #fff) 0%,
+    var(--color-seal) 46%,
+    var(--color-seal-deep) 100%
+  );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: calc(var(--logo-mark-h, 20px) * 16 / 9) calc(var(--logo-mark-h, 20px) * 16 / 9);
+  mask-size: calc(var(--logo-mark-h, 20px) * 16 / 9) calc(var(--logo-mark-h, 20px) * 16 / 9);
+  -webkit-mask-position: calc(var(--logo-mark-h, 20px) * -11 / 36) calc(var(--logo-mark-h, 20px) * -55 / 144);
+  mask-position: calc(var(--logo-mark-h, 20px) * -11 / 36) calc(var(--logo-mark-h, 20px) * -55 / 144);
+}
