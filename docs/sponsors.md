@@ -40,6 +40,7 @@ huge vote of confidence in Unyra. I will keep polishing it to stay simple and ge
 | **21:43:29** | WeChat tip | 2026-12-23 |
 | **Levin** | WeChat tip | 2026-12-30 |
 | **念** | WeChat tip | 2026-12-30 |
+| **小星** | WeChat tip | 2026-12-31 |
 
 Sponsors who prefer to stay anonymous keep the **tip timestamp** as a placeholder name. To change how
 you are listed, message the author on QQ.
