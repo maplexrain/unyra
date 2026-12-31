@@ -39,6 +39,7 @@ import {
 } from '../../../learn/web/agentWebTabs'
 export { waitForAgentWebTabReady } from '../../../learn/web/agentWebTabs'
 import { subscribeOpenGroupChat } from '../../../learn/groupChatAttention'
+import { recordRecentGroupChat, resolveGoalGroupId } from '../../../learn/groupBindings'
 import { subscribeOpenAgentConversation } from '../../../learn/agentConversationAttention'
 import { buildJumpToElementScript } from '../../../learn/web/guestJump'
 import { isElectron, isWeb, native } from '../../../lib/native'
@@ -308,7 +309,7 @@ export function useTabOpening({
    * is already open rather than opening a second copy.
    */
   const openTab = useCallback(
-    (targetRef: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => {
+    (targetRef: TabRef, preferredView?: DocView, opts?: { activity?: boolean; openGroupChat?: boolean }) => {
       if (isWeb() && targetRef.kind === 'web') {
         if (targetRef.url) {
           void openExternalLink(targetRef.url)
@@ -413,13 +414,22 @@ export function useTabOpening({
       const node = nodeId ? nodeById(s, nodeId) : boundFileNode
       if (nodeId && !node && !freeNote && !isGoalOutline) return
       const wasActive = focusedTab(s.docArea)?.id === tabKey(ref)
-      const base = node
+      let base = node
         ? touchNode(retargetNode(s, node.id), node.id)
         : isGoalOutline && targetGoalId
           ? retargetGoal(s, targetGoalId)
           : ref.kind === 'agentTeam' && ref.goalId && s.goals.some((g) => g.id === ref.goalId)
             ? retargetGoal(s, ref.goalId)
             : s
+      /*
+       * Opening a goal's group chat records `lastGroupChatId` in the same store update that
+       * retargets the goal. Keeping it out of the mounted AgentSlot effect avoids a second global
+       * update right after the switch, which used to re-render the whole goal page (and its chat).
+       */
+      if (opts?.openGroupChat && ref.kind === 'agentTeam' && ref.goalId) {
+        const groupId = resolveGoalGroupId(base, ref.goalId)
+        if (groupId) base = recordRecentGroupChat(base, groupId)
+      }
       /*
        * Bound video tab: opening it = opening the tab group of the goal it belongs
        * to as well (goalTabGroup opens the group anchor), the video tab lands in the
@@ -666,7 +676,7 @@ export function useTabOpening({
   useEffect(
     () =>
       subscribeOpenGroupChat((req) => {
-        openTab({ kind: 'agentTeam', goalId: req.goalId })
+        openTab({ kind: 'agentTeam', goalId: req.goalId }, undefined, { openGroupChat: true })
       }),
     [openTab],
   )
