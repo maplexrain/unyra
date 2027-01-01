@@ -488,7 +488,7 @@ export function DeliveryPreview({
           <span>{t('Open in tab')}</span>
         </button>
       </div>
-      <div className="delivery-preview-body flex min-h-0 min-w-0 flex-none flex-col bg-card">{body}</div>
+      <div className="delivery-preview-body flex min-h-0 min-w-0 flex-1 flex-col bg-card">{body}</div>
       {notice && (
         <div
           data-delivery-preview-head-notice="1"

@@ -2,7 +2,7 @@
  * Pure-function tests for the role missing-send fallback:
  * - Only the trailing continuous body of the last hop is appended; pre-tool narration / the
  *   half-sent sentence after an error are not treated as the final reply;
- * - The resent envelope always goes through the user private channel with the auto marker, so the
+ * - The resent envelope always goes through the user direct channel with the auto marker, so the
  *   UI shows "auto".
  */
 import { describe, expect, it } from 'vitest'

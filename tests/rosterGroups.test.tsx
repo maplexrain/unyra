@@ -89,15 +89,15 @@ describe('全局群聊列表（智能体列表）', () => {
       groupActive: true,
     })
 
-    expect(firstActive.map((g) => g.name)).toEqual(['高等数学', '线性代数', '自由讨论组'])
-    expect(secondActive.map((g) => g.name)).toEqual(['高等数学', '线性代数', '自由讨论组'])
-    expect(firstActive.map((g) => g.goalId)).toEqual([firstGoalId, secondGoalId, null])
+    expect(firstActive.map((g) => g.name)).toEqual(['线性代数', '高等数学', '自由讨论组'])
+    expect(secondActive.map((g) => g.name)).toEqual(['线性代数', '高等数学', '自由讨论组'])
+    expect(firstActive.map((g) => g.goalId)).toEqual([secondGoalId, firstGoalId, null])
     expect(firstActive.filter((g) => g.active).map((g) => g.id)).toEqual([firstGoalId])
     expect(secondActive.filter((g) => g.active).map((g) => g.id)).toEqual([secondGoalId])
     expect(secondActive.find((g) => g.id === secondGoalId)?.preview).toContain('线代作业已完成')
 
-    // When an agent/private chat is visible, no group row is active.
-    const privateVisible = buildRosterGroups({
+    // When an agent/direct chat is visible, no group row is active.
+    const directVisible = buildRosterGroups({
       store,
       records: getGroupChats(),
       messages: getGroupChatMessages(),
@@ -105,7 +105,54 @@ describe('全局群聊列表（智能体列表）', () => {
       activeGroupId: secondGoalId,
       groupActive: false,
     })
-    expect(privateVisible.some((g) => g.active)).toBe(false)
+    expect(directVisible.some((g) => g.active)).toBe(false)
+  })
+
+  it('群聊与目标分组各自按最后一条消息时间倒序排列，新消息到来后顺序跟随更新', async () => {
+    const { store, firstGoalId, secondGoalId } = await storeWithGlobalGroups()
+    ensureGroupChat({ id: 'grp-morning', name: '晨读打卡', goalId: null, agentIds: [] })
+
+    const append = (id: string, groupId: string, ts: number) => {
+      appendGroupMessage({
+        id,
+        kind: 'group',
+        direction: 'in',
+        from: { kind: 'role', id: 'tutor', name: '导师龟' },
+        to: { kind: 'group', id: groupId, name: groupId },
+        text: `消息 ${id}`,
+        ts,
+        groupId,
+        goalId: groupId === firstGoalId || groupId === secondGoalId ? groupId : undefined,
+      })
+    }
+    append('m-goal-1', firstGoalId, 5000)
+    append('m-goal-2', secondGoalId, 6000)
+    append('m-ind-1', 'grp-independent', 3000)
+    append('m-ind-2', 'grp-morning', 8000)
+
+    const build = () =>
+      buildRosterGroups({
+        store,
+        records: getGroupChats(),
+        messages: getGroupChatMessages(),
+        agents: sampleAgents,
+        activeGroupId: null,
+        groupActive: false,
+      })
+
+    const first = build()
+    expect(first.map((g) => g.name)).toEqual(['晨读打卡', '线性代数', '高等数学', '自由讨论组'])
+    expect(first.filter((g) => !g.goalId).map((g) => g.name)).toEqual(['晨读打卡', '自由讨论组'])
+    expect(first.filter((g) => g.goalId).map((g) => g.name)).toEqual(['线性代数', '高等数学'])
+    expect(first.find((g) => g.id === 'grp-morning')?.lastMessageAt).toBe(8000)
+    expect(first.find((g) => g.id === firstGoalId)?.lastMessageAt).toBe(5000)
+
+    // A newer message in the math goal moves it ahead of the linear-algebra goal.
+    append('m-goal-3', firstGoalId, 9000)
+    const second = build()
+    expect(second.filter((g) => g.goalId).map((g) => g.name)).toEqual(['高等数学', '线性代数'])
+    expect(second.filter((g) => !g.goalId).map((g) => g.name)).toEqual(['晨读打卡', '自由讨论组'])
+    expect(second.find((g) => g.id === firstGoalId)?.lastMessageAt).toBe(9000)
   })
 
   it('智能体列表并列渲染全部全局群聊，点击目标群聊触发打开/切换回调', async () => {
@@ -157,6 +204,14 @@ describe('全局群聊列表（智能体列表）', () => {
     expect(host.textContent).toContain('目标')
     expect(host.textContent).not.toContain('有目标的群聊')
     expect(host.textContent).toContain('智能体')
+    // Default group headers carry SVG icons; group items themselves stay icon-free.
+    for (const kind of ['chat', 'goal', 'agents']) {
+      const section = host.querySelector<HTMLElement>(`[data-agent-section][data-section-kind="${kind}"]`)!
+      const icon = section.querySelector<HTMLElement>('[data-agent-section-toggle] [data-agent-section-icon]')
+      expect(icon?.querySelector('svg')).not.toBeNull()
+    }
+    expect(host.querySelector('[data-agent-group] [data-group-chat-glyph]')).toBeNull()
+    expect(host.querySelector('[data-agent-group] [data-group-goal-glyph]')).toBeNull()
     // Agents remain listed alongside (not replaced by) the group chats.
     expect(host.querySelectorAll('[role="tab"]')).toHaveLength(3)
 
@@ -482,6 +537,7 @@ describe('全局群聊列表（智能体列表）', () => {
     const customSection = host.querySelector<HTMLElement>('[data-agent-section][data-section-kind="custom"]')
     expect(customSection).not.toBeNull()
     expect(customSection!.textContent).toContain('学习小组')
+    expect(customSection!.querySelector('[data-agent-section-icon]')).toBeNull()
     // Built-in sections sit above user-created groups.
     expect(
       [...host.querySelectorAll<HTMLElement>('[data-agent-section]')].map((el) => el.getAttribute('data-section-kind')),

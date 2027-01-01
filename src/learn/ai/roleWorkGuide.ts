@@ -56,7 +56,7 @@ export const ROLE_WORK_GUIDE = [
 export const ROLE_CHANNEL_GUIDE = [
   'Inbound metadata: `[{time:yyyy/MM/dd HH:mm:ss, channel:user|agent|work|group, id:envelope id, roleId:sender id, roleName:sender display name, kind?, origin?, replyMode?}]`.',
   '',
-  '- Route by source, not by "the latest message" (private and group share one role session): an inbound `channel:work` with `origin:<channel>` replies on that channel; without `origin`, the most recent `user` / `group` / `agent` inbound is the source; `replyMode:internal_assist` replies only to the delegator via `agent` (or in-group to the delegator). If unsure, call `api.work.status`; do not guess.',
+  '- Route by source, not by "the latest message" (direct and group share one role session): an inbound `channel:work` with `origin:<channel>` replies on that channel; without `origin`, the most recent `user` / `group` / `agent` inbound is the source; `replyMode:internal_assist` replies only to the delegator via `agent` (or in-group to the delegator). If unsure, call `api.work.status`; do not guess.',
   '',
   '- `user`: reply on `user`. Background/long tasks: apply the acknowledgement gate from `<collaboration_rules>` in the same `execute` block. If delegated with `replyMode: user_facing`, report to the user then send a separate `agent` message with `to:"delegator roleId"` + `silent:true` as cc.',
   '- `agent`: reply on the `agent` channel with `to` set to the sender `roleId` (no reassurance acknowledgement). With `replyMode:internal_assist`, output goes only to the sender.',

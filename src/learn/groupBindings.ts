@@ -68,7 +68,7 @@ export function bindAgentToGroup(
 
 /**
  * Unbind an agent from a group. History is kept: its group conversation stays in the store but
- * loses groupId/goalId and becomes an unassociated private conversation.
+ * loses groupId/goalId and becomes an unassociated direct conversation.
  */
 export function unbindAgentFromGroup(store: LearnStore, groupId: string, agentId: AgentProfileId): LearnStore {
   const group = getGroupChat(groupId)
@@ -223,7 +223,7 @@ export function syncGroupConversationGoal(store: LearnStore, groupId: string, go
   }
 }
 
-/** Owner agent id of a conversation, for validation when switching private chat sessions. */
+/** Owner agent id of a conversation, for validation when switching direct chat sessions. */
 export function conversationAgentId(store: LearnStore, conversationId: string | null | undefined): AgentProfileId | null {
   const conv = store.conversations.find((c) => c.id === conversationId)
   return conv ? roleOfConversation(conv) : null

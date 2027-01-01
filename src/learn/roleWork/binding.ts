@@ -21,7 +21,7 @@ import type { ChannelLink, ChannelStamp } from '../../agent/types'
 
 const links = new Map<string, ChannelLink>()
 
-/** Inbound envelope -> association. With no envelope (a turn opened directly by the user clicking a button), treat as the private chat channel */
+/** Inbound envelope -> association. With no envelope (a turn opened directly by the user clicking a button), treat as the direct chat channel */
 export function linkOfStamp(stamp: ChannelStamp | undefined, now = Date.now()): ChannelLink {
   if (!stamp) return { channel: 'user', since: now }
   return {
@@ -50,7 +50,7 @@ export function clearConversationLink(conversationId: string): void {
 
 /**
  * Whether the panel / bubble should appear on this channel:
- * - Compare association by channel kind (user private / group chat / agent / work);
+ * - Compare association by channel kind (user direct / group chat / agent / work);
  * - When both sides have a goal, compare the goal next (group chats split by goal);
  * - When both sides have a comment thread, compare the thread next (a task started in this
  *   thread replies only to this thread).
@@ -81,7 +81,7 @@ export function linkMatchesChannel(
  *
  * - work's link is the inbound snapshot of the turn that **created it** (see `link()` in
  *   agent/work/manager);
- * - but one role's same session is woken in rotation by private input, group @, and work
+ * - but one role's same session is woken in rotation by direct input, group @, and work
  *   replies. Under the new architecture, dispatching almost always happens in the group-chat
  *   turn (the user @ it, then it calls `api.work.send`), so the snapshot lands as
  *   `channel: 'group'`;

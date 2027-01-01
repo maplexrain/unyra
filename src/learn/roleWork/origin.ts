@@ -3,7 +3,7 @@
  * bound by the Runtime.
  *
  * Previously `chat.send` guessed the channel from 'the latest inbound message that is not a
- * work' — when the user dispatched in a group and someone said something in private mid-way,
+ * work' — when the user dispatched in a group and someone said something in direct chat mid-way,
  * the delivery came back and was blocked to 'must go via the group channel'. A channel is a
  * fact at dispatch time, not a probability inferred on receipt: the work reply envelope carries
  * `originContext`, which beats any inbound order.

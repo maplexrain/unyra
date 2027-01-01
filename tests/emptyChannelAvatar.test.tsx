@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Empty message lists show the current channel's avatar: private chat → the agent's avatar,
+ * Empty message lists show the current channel's avatar: direct chat → the agent's avatar,
  * group chat → the group avatar (uploaded image or the member stack).
  */
 import { createElement, act } from 'react'
@@ -56,7 +56,7 @@ const agents = [
 ]
 
 describe('empty message-list channel avatar', () => {
-  it('private chat chat view shows the agent avatar when empty', () => {
+  it('direct chat chat view shows the agent avatar when empty', () => {
     const host = mount(
       createElement(RoleChatView, {
         channels: [],
@@ -65,14 +65,14 @@ describe('empty message-list channel avatar', () => {
         agentVoice: 'tutor',
       }),
     )
-    const avatar = host.querySelector<HTMLElement>('[data-empty-channel-avatar="private"]')
+    const avatar = host.querySelector<HTMLElement>('[data-empty-channel-avatar="direct"]')
     expect(avatar).not.toBeNull()
     expect(avatar!.querySelector('img')?.getAttribute('src') ?? '').not.toBe('')
     // The generic sparkle placeholder no longer stands in for the channel avatar.
     expect(avatar!.textContent).toBe('')
   })
 
-  it('private chat thinking list shows the agent avatar when empty', () => {
+  it('direct chat thinking list shows the agent avatar when empty', () => {
     const host = mount(
       createElement(MessageListProbe, {
         messages: [],
@@ -82,7 +82,7 @@ describe('empty message-list channel avatar', () => {
         agentName: '设计龟',
       }),
     )
-    const avatar = host.querySelector<HTMLElement>('[data-empty-channel-avatar="private"]')
+    const avatar = host.querySelector<HTMLElement>('[data-empty-channel-avatar="direct"]')
     expect(avatar).not.toBeNull()
     expect(avatar!.querySelector('img')).not.toBeNull()
   })

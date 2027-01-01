@@ -13,4 +13,6 @@ export interface RosterGroupChat {
   active: boolean
   /** Latest message preview */
   preview: string
+  /** Timestamp of the latest message in this group; 0 when the group has no messages yet */
+  lastMessageAt: number
 }

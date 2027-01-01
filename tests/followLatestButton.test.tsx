@@ -45,4 +45,30 @@ describe('FollowLatestButton（回到最新 + 新消息角标）', () => {
     })
     host.remove()
   })
+
+  it('已在底部时按钮保留但禁用、变灰且不可点击', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const onClick = vi.fn()
+    act(() => {
+      root.render(
+        createElement(FollowLatestButton, { onClick, unread: 0, variant: 'capsule', disabled: true }),
+      )
+    })
+    const button = host.querySelector<HTMLButtonElement>('[data-follow-latest]')!
+    expect(button).not.toBeNull()
+    expect(button.disabled).toBe(true)
+    expect(button.className).toContain('bg-line/45')
+    expect(button.className).toContain('text-ink-faint')
+    expect(button.className).not.toContain('bg-ink-strong')
+    act(() => {
+      button.click()
+    })
+    expect(onClick).not.toHaveBeenCalled()
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
 })

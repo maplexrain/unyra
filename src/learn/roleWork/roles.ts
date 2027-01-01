@@ -5,7 +5,7 @@
  * - `groupId`: the group chat it serves (unique per agentId + groupId);
  * - `goalId`: mirrored from the group when that group is bound to a goal.
  *
- * Unassociated private chat has neither groupId nor goalId. Private chat may explicitly switch to
+ * Unassociated direct chat has neither groupId nor goalId. Direct chat may explicitly switch to
  * any conversation owned by the same Agent, including group conversations; it never auto-selects
  * a group conversation just because it is the only one.
  */
@@ -108,8 +108,8 @@ export function groupConversationForAgent(
   )
 }
 
-/** Unassociated private conversations of one Agent (no group, no goal), newest first. */
-export function privateConversationsOfAgent(store: LearnStore, agentId: AgentProfileId): Conversation[] {
+/** Unassociated direct conversations of one Agent (no group, no goal), newest first. */
+export function directConversationsOfAgent(store: LearnStore, agentId: AgentProfileId): Conversation[] {
   return agentConversations(store, agentId).filter((c) => !c.groupId && !c.goalId)
 }
 
@@ -121,18 +121,18 @@ export function isConversationEmpty(conv: Conversation): boolean {
   return true
 }
 
-/** An unassociated private conversation with no messages, channels or works yet. */
-export function isEmptyPrivateConversation(conv: Conversation): boolean {
+/** An unassociated direct conversation with no messages, channels or works yet. */
+export function isEmptyDirectConversation(conv: Conversation): boolean {
   if (conv.groupId || conv.goalId) return false
   return isConversationEmpty(conv)
 }
 
-/** Existing empty private conversation for one Agent (newest first), if any. */
-export function findEmptyPrivateConversation(
+/** Existing empty direct conversation for one Agent (newest first), if any. */
+export function findEmptyDirectConversation(
   store: LearnStore,
   agentId: AgentProfileId,
 ): Conversation | undefined {
-  return privateConversationsOfAgent(store, agentId).find(isEmptyPrivateConversation)
+  return directConversationsOfAgent(store, agentId).find(isEmptyDirectConversation)
 }
 
 /**
@@ -184,8 +184,8 @@ export function ensureGroupAgentConversation(
   }
 }
 
-/** Always create a fresh unassociated private conversation for an Agent. */
-export function createPrivateConversation(
+/** Always create a fresh unassociated direct conversation for an Agent. */
+export function createDirectConversation(
   store: LearnStore,
   agentId: AgentProfileId,
   now: number = Date.now(),
@@ -205,16 +205,16 @@ export function createPrivateConversation(
 }
 
 /**
- * Default private entry for an Agent: latest unassociated private conversation, or a fresh one.
+ * Default direct entry for an Agent: latest unassociated direct conversation, or a fresh one.
  * Never auto-selects a group-bound conversation (even when it is the Agent's only conversation).
  */
-export function ensurePrivateConversation(
+export function ensureDirectConversation(
   store: LearnStore,
   agentId: AgentProfileId,
 ): { store: LearnStore; conversationId: string; created: boolean } {
-  const latest = privateConversationsOfAgent(store, agentId)[0]
+  const latest = directConversationsOfAgent(store, agentId)[0]
   if (latest) return { store, conversationId: latest.id, created: false }
-  const made = createPrivateConversation(store, agentId)
+  const made = createDirectConversation(store, agentId)
   return { store: made.store, conversationId: made.conversationId, created: true }
 }
 

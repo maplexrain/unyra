@@ -1,7 +1,8 @@
 /**
- * Group-chat header host: normal title bar (with the settings trigger) and the comment-thread
- * header, plus the settings drawer. Lives outside GroupChatPanel so the panel stays under the
- * file-size limit while the drawer state stays close to its trigger.
+ * Group-chat header host: normal title bar and the comment-thread header, plus the settings
+ * drawer. Lives outside GroupChatPanel so the panel stays under the file-size limit while the
+ * drawer state stays close to its external triggers (attention requests from the side toolbar or
+ * roster).
  */
 import { useEffect, useRef, useState } from 'react'
 import type { ChannelMessage } from '../../../agent/types'
@@ -74,7 +75,6 @@ export function GroupChatHeader({
             agents={agents}
             groupName={groupName}
             workingAgents={workingAgents}
-            onOpenSettings={() => setSettingsOpen(true)}
             groupInfo={groupInfo}
           />
         )}

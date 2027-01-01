@@ -4,12 +4,13 @@
  * finishes first, then the whole message bubble is framed once. These tests pin the geometry and
  * the "hidden panel drops its preview" behavior.
  */
-import { act, createElement } from 'react'
+import { act, createElement, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import {
   alignPreviewTopInList,
   centerPreviewInList,
+  useDeliveryPreviewViewport,
 } from '../src/components/agent/panel/useDeliveryPreviewViewport'
 import {
   DeliveryPreviewScopeProvider,
@@ -63,10 +64,40 @@ describe('消息内预览展开后的扶正', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: 'smooth' })
   })
 
-  it('预览自身保持旧规则：高于列表时顶对齐', () => {
+  it('高于列表的预览顶对齐，不再留出 12px 顶部空隙', () => {
     const { block, scrollTo } = setup(500, 900)
     centerPreviewInList(block)
-    expect(scrollTo).toHaveBeenCalledWith({ top: 688, behavior: 'smooth' })
+    expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: 'smooth' })
+  })
+
+  it('与列表可视区同高的预览，点标题栏扶正后上下边严丝合缝', () => {
+    const { block, scrollTo } = setup(500, 1000, 1000)
+    centerPreviewInList(block)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: 'smooth' })
+  })
+})
+
+describe('消息内预览窗口高度跟随消息列表可视区', () => {
+  it('打开期间把消息列表可视区高度写入 CSS 变量，供预览卡片撑满', async () => {
+    const scroll = document.createElement('div')
+    scroll.setAttribute('data-message-scroll', '')
+    scroll.getBoundingClientRect = () => rect(0, 923)
+    document.body.appendChild(scroll)
+
+    function Probe() {
+      const rootRef = useRef<HTMLDivElement | null>(null)
+      useDeliveryPreviewViewport(true, 'preview-key', rootRef, () => {})
+      return createElement('div', { ref: rootRef })
+    }
+
+    const host = document.createElement('div')
+    scroll.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(createElement(Probe))
+    })
+    expect(scroll.style.getPropertyValue('--delivery-preview-viewport-h')).toBe('923px')
+    act(() => root.unmount())
   })
 })
 

@@ -69,7 +69,7 @@ Only the **role layer** talks to you; the **work layer** has no persona, receive
 | Design Turtle | Video classrooms and super documents (super labs), turning knowledge into playable and interactive courseware |
 
 - **One context per goal**: switching nodes under one goal does not switch conversations, and the system prompt stays stable at goal level so long conversations remain coherent.
-- **Group chat and private chat**: mention a role or send directly for automatic routing; group chats, private chats, and work runs are all visible in the agent view.
+- **Group chat and direct chat**: mention a role or send directly for automatic routing; group chats, direct chats, and work runs are all visible in the agent view.
 - **Independent configuration per agent**: model, strategy, prompts, API surface, workflows, MCP servers, and skills can be configured per role.
 - **Context compaction**: long conversations automatically produce a handoff summary by real usage while open items are kept separately; manual compaction is also available.
 - **Built-in workflows**: teaching, outlining, exam authoring, grading, explanation, super lab, and more are triggered by tasks instead of sitting permanently in the system prompt.
@@ -192,7 +192,7 @@ $env:ELECTRON_MIRROR="https://cdn.npmmirror.com/binaries/electron/"
 
 - Bugs and feature requests: [GitHub Issues](https://github.com/maplexrain/unyra/issues)
 - Before contributing code or docs, read [CONTRIBUTING.md](CONTRIBUTING.md)
-- For security issues, do not open a public issue; use the private channel in [SECURITY.md](SECURITY.md)
+- For security issues, do not open a public issue; use the direct channel in [SECURITY.md](SECURITY.md)
 - Community group: `851412626`; author on Bilibili: [@岚中古桥](https://space.bilibili.com/234503788)
 
 Sponsors and acknowledgements are listed in [docs/sponsors.md](docs/sponsors.md). This project is under the [MIT License](LICENSE).

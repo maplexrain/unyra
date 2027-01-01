@@ -8,7 +8,6 @@ import { useState, type MouseEvent } from 'react'
 import { t } from '../../../i18n'
 import ConfirmDialog from '../../ConfirmDialog'
 import { GroupAvatarStack, type GroupAvatarAgent } from './GroupAvatarStack'
-import { GoalGlyph, GroupChatGlyph } from './GroupChatGlyphs'
 import { GroupContextMenu } from './GroupContextMenu'
 import type { RosterGroupChat } from './rosterGroupTypes'
 
@@ -99,14 +98,6 @@ export function RosterGroupEntries({
             }
           >
             <GroupAvatarStack agents={agents} size={22} avatar={group.avatar} />
-            <span data-group-chat-glyph className="flex shrink-0">
-              <GroupChatGlyph size={14} />
-            </span>
-            {group.goalId ? (
-              <span data-group-goal-glyph title={t('Goal group chat')} className="flex shrink-0">
-                <GoalGlyph size={12} />
-              </span>
-            ) : null}
             <span className="max-w-[160px] truncate font-medium">{group.name}</span>
           </button>
         ))}
@@ -189,15 +180,7 @@ export function RosterGroupEntries({
             )
           })()}
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1">
-              <span data-group-chat-glyph className="flex shrink-0 text-ink-strong">
-                <GroupChatGlyph size={15} />
-              </span>
-              {group.goalId ? (
-                <span data-group-goal-glyph title={t('Goal group chat')} className="flex shrink-0 text-ink-strong">
-                  <GoalGlyph size={13} />
-                </span>
-              ) : null}
+            <div className="flex min-w-0 items-center">
               <span
                 title={group.name}
                 className="min-w-0 flex-1 truncate text-left text-[13px] font-semibold text-ink-strong"

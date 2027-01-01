@@ -698,14 +698,17 @@ describe('GroupChatPanel', () => {
     host.remove()
   })
 
-  it('贴底时右下角不显示「回到最新」按钮', () => {
+  it('贴底时「回到最新」按钮仍显示，但禁用并变灰', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     act(() => {
       root.render(createElement(GroupChatPanel, { messages: [], agents, onSend: vi.fn(() => true) }))
     })
-    expect(host.querySelector('[data-follow-latest]')).toBeNull()
+    const button = host.querySelector<HTMLButtonElement>('[data-follow-latest]')
+    expect(button).not.toBeNull()
+    expect(button?.disabled).toBe(true)
+    expect(button?.className).toContain('bg-line/45')
     act(() => {
       root.unmount()
     })

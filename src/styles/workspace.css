@@ -361,6 +361,14 @@
   padding-inline: 1rem;
 }
 
+/*
+ * Floating side toolbar anchors just outside the centered message column (800px / 2 + 12px gap),
+ * not the panel/window edge; on narrow panes it stays 8px inside the right edge.
+ */
+.chat-side-toolbar-anchor {
+  left: min(calc(50% + 412px), calc(100% - 52px));
+}
+
 /* Group-chat empty-state typewriter caret: blinks rhythmically, does not take the body text color. */
 @keyframes moji-type-caret {
   0%,

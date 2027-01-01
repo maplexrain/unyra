@@ -29,7 +29,8 @@ import { groupThreadIdOf } from '../../../learn/groupChat'
 import { currentRoleIdOf, peerNameOf } from './agentDisplayName'
 import { useGroupChatQuickActions } from './useGroupChatQuickActions'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
-import { FollowLatestButton } from './MessageBubble'
+import { requestOpenGroupSettings } from '../../../learn/groupSettingsAttention'
+import { ChatSideToolbar } from './ChatSideToolbar'
 import { MessageContextMenu, type MessageMenuItem } from './MessageContextMenu'
 import { groupAgentMessages } from './messageStack'
 import { MessageCardStack } from './MessageCardStack'
@@ -210,6 +211,10 @@ export function GroupChatPanel({
   const caretRef = useRef(0)
   const user = activeUser()
   const userName = user ? displayName(user.profile, t('Unnamed user')) : t('Unnamed user')
+  const toolbarGoalId = groupInfo?.goalId
+  const onToggleExplorer = toolbarGoalId ? groupInfo?.onToggleExplorer : undefined
+  const onOpenTopology =
+    toolbarGoalId && groupInfo?.onOpenTopology ? () => groupInfo.onOpenTopology?.(toolbarGoalId) : undefined
   const [threadRootId, setThreadRootId] = useState<string | null>(null)
   const workingAgents = useMemo(() => agents.filter((a) => a.running), [agents])
   /** First-level group chat: replies in a comment thread (with threadRootId) do not reappear in the main list */
@@ -792,13 +797,12 @@ export function GroupChatPanel({
         </div>
         </div>
 
-        {!pinned ? (
-          <FollowLatestButton
-            onClick={restoreFollow}
-            unread={unread}
-            className="bottom-4 right-4"
-          />
-        ) : null}
+        <ChatSideToolbar
+          onToggleExplorer={onToggleExplorer}
+          onOpenTopology={onOpenTopology}
+          onOpenGroupSettings={groupInfo?.groupId ? () => requestOpenGroupSettings(groupInfo.groupId!) : undefined}
+          follow={{ onClick: restoreFollow, unread, disabled: pinned }}
+        />
       </div>
 
       <div className="chat-composer-slot shrink-0" data-chat-composer-slot>

@@ -112,7 +112,7 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
           return { ok: false, content: `Node "${rec.title}" has not been claimed yet: call api.node.claim(id="${nodeId}") before writing.` }
         }
         if (rec.claim.agentId !== actor.id) {
-          return { ok: false, content: `Node "${rec.title}" is claimed by ${rec.claim.agentName} and cannot be written; contact that agent in private chat first.` }
+          return { ok: false, content: `Node "${rec.title}" is claimed by ${rec.claim.agentName} and cannot be written; contact that agent in direct chat first.` }
         }
       }
       const reason = deps.guard?.('update', 'doc', { content })

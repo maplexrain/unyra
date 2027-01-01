@@ -2,7 +2,7 @@
  * Single exit for non-chat entries such as the canvas to drop a task **into the group chat**.
  *
  * Previously content generation went through `agent.send`: the task landed in some role's
- * private chat, invisible in the group chat, and switching tabs gave no idea who got the job.
+ * direct chat, invisible in the group chat, and switching tabs gave no idea who got the job.
  * Here the group-chat bridge's same ledger and delivery are reused:
  * - First a kind='group' user message is recorded (with the @-target role);
  * - Then an inbound envelope is delivered to that role over channel='group', waking its

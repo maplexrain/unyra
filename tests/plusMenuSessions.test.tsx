@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * More → Conversations submenu UI: lists the current agent's private chats; clicking a row
+ * More → Conversations submenu UI: lists the current agent's direct chats; clicking a row
  * triggers session selection.
  */
 import { createElement, act } from 'react'

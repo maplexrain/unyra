@@ -166,7 +166,7 @@ export function inboundMessage(
   }
 }
 
-/** The private-chat layer shows only the user channel; the Agent channel belongs to internal collaboration, group chat opens a separate layer, and the Work channel lives in the thinking layer */
+/** The direct-chat layer shows only the user channel; the Agent channel belongs to internal collaboration, group chat opens a separate layer, and the Work channel lives in the thinking layer */
 export function chatChannelsOf(conv: Conversation): ChannelMessage[] {
   return (conv.channels ?? []).filter((m) => m.kind === 'user')
 }
@@ -191,7 +191,7 @@ export function conversationMessageById(
 /**
  * Backfill the transferred attachment reference into the already-ledgered user envelope.
  *
- * The private-chat page reads only `Conversation.channels`, and when the user sends an image
+ * The direct-chat page reads only `Conversation.channels`, and when the user sends an image
  * `AgentSlot` creates the envelope first and transfers it later; without this step the bubble
  * always has only text (a pure-attachment message may be invisible outright).
  */
@@ -205,7 +205,7 @@ export function withEnvelopeAttachments(
   return channels.map((m) => (m.id === envelopeId ? { ...m, attachments } : m))
 }
 
-/** After transfer completes, merge the attachment reference back into the user envelope the private-chat page is currently viewing. */
+/** After transfer completes, merge the attachment reference back into the user envelope the direct-chat page is currently viewing. */
 export function withUserEnvelopeAttachments(
   conv: Conversation,
   stamp: ChannelStamp | undefined,
@@ -223,7 +223,7 @@ export function withUserEnvelopeAttachments(
 }
 
 /**
- * Legacy data self-heal: early private chat wrote attachments only into messages; the
+ * Legacy data self-heal: early direct chat wrote attachments only into messages; the
  * channels user envelope had no attachments, so after restart the bubble was always plain text.
  * Here references in the same turn are patched back onto the envelope by `channel.envelopeId`;
  * idempotent, envelopes already holding attachments are untouched.

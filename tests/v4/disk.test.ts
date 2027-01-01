@@ -97,6 +97,31 @@ describe('saveV4Disk：按引用算脏集', () => {
     expect(mem.files.get(P('goals/g1/manifest.json'))).toBe(before)
   })
 
+  it('无 goalId 的私聊与独立群聊会话落盘到对应 agent 的 agents/{id}/chat.json，重载后恢复', async () => {
+    await hydrateV4Disk(UID)
+    const directConv = { id: 'direct-1', voice: 'tutor' as const, messages: [], createdAt: NOW, updatedAt: NOW + 1, title: '私聊' }
+    const groupConv = { id: 'cv:tutor:g-independent', voice: 'tutor' as const, groupId: 'g-independent', messages: [], createdAt: NOW, updatedAt: NOW + 2 }
+    const coachConv = { id: 'direct-coach', voice: 'tutor' as const, agentId: 'coach', messages: [], createdAt: NOW, updatedAt: NOW + 3 }
+    saveV4Disk(UID, { ...store(), conversations: [directConv, groupConv, coachConv], activeConversationId: 'direct-1' })
+    await flush()
+    const tutorSaved = JSON.parse(mem.files.get(P('agents/tutor/chat.json'))!)
+    expect(tutorSaved.conversations.map((c: { id: string }) => c.id)).toEqual(['direct-1', 'cv:tutor:g-independent'])
+    const coachSaved = JSON.parse(mem.files.get(P('agents/coach/chat.json'))!)
+    expect(coachSaved.conversations.map((c: { id: string }) => c.id)).toEqual(['direct-coach'])
+    expect(mem.files.has(P('agents/chat.json'))).toBe(false)
+
+    const loaded = await hydrateV4Disk(UID)
+    expect(loaded?.store.conversations.map((c) => c.id)).toEqual(
+      expect.arrayContaining(['direct-1', 'cv:tutor:g-independent', 'direct-coach']),
+    )
+    expect(loaded?.store.activeConversationId).toBe('direct-1')
+
+    saveV4Disk(UID, { ...loaded!.store, conversations: [], activeConversationId: null })
+    await flush()
+    expect(mem.files.has(P('agents/tutor/chat.json'))).toBe(false)
+    expect(mem.files.has(P('agents/coach/chat.json'))).toBe(false)
+  })
+
   it('删节点同时删文件并从 manifest 的坐标表消失', async () => {
     await hydrateV4Disk(UID)
     saveV4Disk(UID, store())

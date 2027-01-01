@@ -19,6 +19,10 @@
   max-width: 1040px;
 }
 
+[data-chat-panel][data-view-mode='mind'] .chat-side-toolbar-anchor {
+  left: min(calc(50% + 532px), calc(100% - 52px));
+}
+
 [data-chat-panel][data-view-mode='mind'] [data-mind-timeline] {
   /* A hair of extra leading keeps a dense timeline readable without changing the chat's rhythm */
   line-height: 1.55;
@@ -29,6 +33,10 @@
   max-width: 1000px;
 }
 
+[data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) .chat-side-toolbar-anchor {
+  left: min(calc(50% + 512px), calc(100% - 52px));
+}
+
 /*
  * The preview is framed flush with the top of the list, inside the list's normal 48px edge
  * fade. That would wash out its title bar and buttons, so reading mode shows the list without
@@ -37,6 +45,12 @@
 .chat-list-mask:has([data-delivery-preview-reveal][data-open='1']) {
   -webkit-mask-image: none !important;
   mask-image: none !important;
+}
+
+/* While a preview owns the full list viewport, jumping to the list bottom would push its top edge
+ * out of view again; suppress the back-to-bottom affordance for the duration of the preview. */
+[data-chat-panel]:has([data-delivery-preview-reveal][data-open='1']) [data-follow-latest] {
+  display: none;
 }
 
 .chat-msg-col {
@@ -186,11 +200,19 @@
   row-gap: 4px;
 }
 
+/* The card tracks the message-list viewport height exactly (the hook writes the variable while a
+ * preview is open); the head stays fixed and the body takes the remaining height and scrolls. */
+.delivery-preview {
+  box-sizing: border-box;
+  height: var(--delivery-preview-viewport-h, calc(90dvh - 60px));
+  max-height: var(--delivery-preview-viewport-h, calc(90dvh - 60px));
+}
+
 .delivery-preview-body {
-  /* 90% of the visible window minus 60px: leaves room for the head bar and the message above it. */
-  height: calc(90vh - 60px);
-  height: calc(90dvh - 60px);
-  max-height: calc(90dvh - 60px);
+  flex: 1 1 0%;
+  min-height: 0;
+  height: auto;
+  max-height: none;
   overflow-x: hidden;
   overflow-y: auto;
   /* Native scroll chaining: once this pane reaches its end, the wheel continues to the message list. */
@@ -355,6 +377,13 @@
   position: fixed;
   z-index: 45;
   pointer-events: none;
+}
+
+/* Below 1400px wide there is no gutter beside the full-width preview for the left-hand rail. */
+@media (max-width: 1399.98px) {
+  .delivery-dock {
+    display: none;
+  }
 }
 
 .delivery-dock-shell {

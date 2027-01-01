@@ -43,7 +43,7 @@ export interface ComposerUiProps {
   onOpenPreview: (image: PendingImage) => void
   /** 'More → Compact': compress the current conversation into a task-state snapshot */
   onCompact: () => void
-  /** 'More → Conversations': private chat session switcher submenu */
+  /** 'More → Conversations': direct chat session switcher submenu */
   sessionMenu?: SessionMenu
   /** Compaction entry grayed out when agent / work is busy */
   compactDisabled?: boolean

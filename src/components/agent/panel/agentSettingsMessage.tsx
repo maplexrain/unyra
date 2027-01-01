@@ -68,7 +68,7 @@ export function buildAgentSettingsMessage(input: {
   const { agentId, channel, name, goalId, threadId } = input
   // peerOf('agent', …) marks the sender as a role: the row then draws that agent's avatar and name
   const from = peerOf('agent', agentId, name)
-  // The private chat layer draws only `kind: 'user'` envelopes (agent↔agent handoffs use 'agent'),
+  // The direct chat layer draws only `kind: 'user'` envelopes (agent↔agent handoffs use 'agent'),
   // so the direct-chat bubble must be a plain user-channel message from the agent, else the list
   // filters it out.
   return {

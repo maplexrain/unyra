@@ -69,7 +69,7 @@ describe('通道强关联', () => {
     expect(linkInRolePanel(inGroup, null)).toBe(true)
     // Still no cross-goal leakage
     expect(linkInRolePanel(inGroup, 'g2')).toBe(false)
-    // Work started from private/agent/work channels also belongs here: the panel does not disappear when they switch channels
+    // Work started from direct/agent/work channels also belongs here: the panel does not disappear when they switch channels
     for (const channel of ['user', 'agent', 'work'] as const) {
       expect(linkInRolePanel({ channel, goalId: 'g1', since: 1 }, 'g1')).toBe(true)
     }

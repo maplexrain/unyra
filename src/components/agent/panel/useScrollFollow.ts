@@ -13,7 +13,14 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { bottomGap, isAtBottom, isNearBottomForNewMessage, isUserScrollUp, shouldDetachByWheel } from '../../../lib/scrollFollow'
+import {
+  REPIN_PX,
+  bottomGap,
+  isAtBottom,
+  isNearBottomForNewMessage,
+  isUserScrollUp,
+  shouldDetachByWheel,
+} from '../../../lib/scrollFollow'
 import {
   SCALE_HUD_MS,
   SCALE_ZOOM_STEP,
@@ -48,6 +55,15 @@ export interface ScrollFollow {
   /** Bottom-right ratio hint: shows for a while then fades out */
   zoomPct: number
   zoomHud: boolean
+}
+
+/**
+ * An inline delivery preview occupies the whole list viewport while open; its own reveal / framing
+ * code owns scroll position during that time. Auto-follow must not fight it (gliding to the list's
+ * old bottom pushes the preview's top edge above the viewport).
+ */
+function hasOpenDeliveryPreview(box: HTMLElement | null): boolean {
+  return !!box?.querySelector('[data-delivery-preview-reveal][data-open="1"]')
 }
 
 /**
@@ -101,6 +117,8 @@ export function useScrollFollow(
   const lastTopRef = useRef(0)
   /** Last-seen content height: when content **shrinks** the browser clamps scrollTop back; that is not the user scrolling up */
   const lastHeightRef = useRef(0)
+  /** Delayed geometry check that catches a pinned flag left behind by layout growth / a small user scroll */
+  const reconcileTimer = useRef<number | null>(null)
 
   /** Conversation-area text size factor: Ctrl + wheel adjusts, same feel as the document area (see lib/appearance) */
   const [chatScale, setChatScale] = useState(() => getAppearance().chatScale)
@@ -258,8 +276,20 @@ export function useScrollFollow(
   useEffect(
     () => () => {
       cancelFlashWait()
-      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
-      if (glideRef.current !== null) cancelAnimationFrame(glideRef.current)
+      if (flashTimer.current !== null) {
+        window.clearTimeout(flashTimer.current)
+        flashTimer.current = null
+      }
+      if (reconcileTimer.current !== null) {
+        window.clearTimeout(reconcileTimer.current)
+        reconcileTimer.current = null
+      }
+      if (glideRef.current !== null) {
+        cancelAnimationFrame(glideRef.current)
+        // StrictMode replays effects on the same hook instance: clearing the handle is required,
+        // otherwise every later glide() sees a non-null id and permanently refuses to start.
+        glideRef.current = null
+      }
     },
     // cancelFlashWait reads the ref only; its identity changes every render, so the mount-time copy is needed here — it reads the same ref
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -285,10 +315,11 @@ export function useScrollFollow(
    */
   const glide = () => {
     if (glideRef.current !== null) return
+    if (hasOpenDeliveryPreview(scrollRef.current)) return
     const step = () => {
       glideRef.current = null
       const el = scrollRef.current
-      if (!el || !pinnedRef.current) return
+      if (!el || !pinnedRef.current || hasOpenDeliveryPreview(el)) return
       const dist = el.scrollHeight - el.clientHeight - el.scrollTop
       if (dist <= 0.5) return
       el.scrollTop += Math.max(1, Math.ceil(dist * 0.3))
@@ -301,6 +332,49 @@ export function useScrollFollow(
   const stickToBottom = () => {
     if (!pinnedRef.current) return
     glide()
+  }
+
+  const detach = useCallback(() => {
+    pinnedRef.current = false
+    setPinned(false)
+  }, [])
+
+  /**
+   * Reconcile the pinned flag with real geometry once scrolling/layout settles.
+   *
+   * Two cases used to leave `pinned=true` while the viewport actually sat above the end: layout
+   * growing after the initial scroll (deck measurement, async content) and a small user scroll
+   * that never crossed the wheel threshold. Neither emits a detach, so the back-to-latest button
+   * stayed hidden. After a short idle, any gap beyond REPIN_PX means we are not following anymore.
+   */
+  const scheduleReconcile = () => {
+    if (reconcileTimer.current !== null) window.clearTimeout(reconcileTimer.current)
+    let stalledChecks = 0
+    let lastTop = scrollRef.current?.scrollTop ?? 0
+    const check = () => {
+      reconcileTimer.current = null
+      const box = scrollRef.current
+      if (!box || !pinnedRef.current || hasOpenDeliveryPreview(box)) return
+      if (bottomGap(box) <= REPIN_PX) return
+      // Auto-follow glide is still catching up; give it a moment before judging
+      if (glideRef.current !== null) {
+        if (Math.abs(box.scrollTop - lastTop) >= 1) {
+          lastTop = box.scrollTop
+          stalledChecks = 0
+        } else {
+          stalledChecks += 1
+        }
+        if (stalledChecks < 3) {
+          reconcileTimer.current = window.setTimeout(check, 80)
+          return
+        }
+        // A cancelled / suspended frame handle must never trap us in "waiting for glide" forever.
+        cancelAnimationFrame(glideRef.current)
+        glideRef.current = null
+      }
+      detach()
+    }
+    reconcileTimer.current = window.setTimeout(check, 180)
   }
 
   /**
@@ -322,6 +396,7 @@ export function useScrollFollow(
     const ro = new ResizeObserver(() => {
       const box = scrollRef.current
       if (!box) return
+      if (hasOpenDeliveryPreview(box)) return
       /*
        * Record only 'growth', not 'shrink': shrink is left for onScroll to recognize — there it takes
        * the height **at the last scroll** to know scrollTop was clamped back by layout. If the new
@@ -330,6 +405,7 @@ export function useScrollFollow(
        */
       if (box.scrollHeight > lastHeightRef.current) lastHeightRef.current = box.scrollHeight
       if (pinnedRef.current) glide()
+      scheduleReconcile()
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -337,16 +413,51 @@ export function useScrollFollow(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentRef])
 
-  const detach = useCallback(() => {
-    pinnedRef.current = false
-    setPinned(false)
+  /** Viewport resize / panel becoming visible: while following, glide back to the real bottom and verify afterwards */
+  useEffect(() => {
+    const box = scrollRef.current
+    if (!box || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => {
+      const box = scrollRef.current
+      if (box && hasOpenDeliveryPreview(box)) return
+      if (pinnedRef.current) glide()
+      scheduleReconcile()
+    })
+    ro.observe(box)
+    return () => ro.disconnect()
+    // scrollRef is identity-stable; scheduleReconcile reads refs only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /**
+   * Cold start: when the list mounts already overflowing below the viewport and the initial
+   * resetFollow could not land on the true bottom (layout not final yet), there is no user scroll
+   * event to detach — pinned stayed true and the back-to-latest button never rendered. Sync once
+   * after the first layout: if content really sits below, start detached so the button is present.
+   */
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    lastHeightRef.current = el.scrollHeight
+    lastTopRef.current = el.scrollTop
+    if (pinnedRef.current && bottomGap(el) > REPIN_PX) detach()
+    scheduleReconcile()
+    // Refs are identity-stable; cold-start sync only needs to run on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** Any message-list update can change layout after paint (deck height, async blocks); verify once it settles */
+  useEffect(() => {
+    scheduleReconcile()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages])
 
   /** Back to latest: smooth scroll to bottom and restore follow */
   const restoreFollow = () => {
+    const el = scrollRef.current
+    if (hasOpenDeliveryPreview(el)) return
     pinnedRef.current = true
     setPinned(true)
-    const el = scrollRef.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
 
@@ -388,6 +499,8 @@ export function useScrollFollow(
     // otherwise it is treated as 'scrolling up' and follow is judged off
     if (e.ctrlKey || e.metaKey) return
     if (!pinnedRef.current) return
+    // Wheel events from scrolling inside the open preview bubble through to the list too
+    if (hasOpenDeliveryPreview(scrollRef.current)) return
     const viewport = scrollRef.current?.clientHeight ?? 400
     if (shouldDetachByWheel(wheelRef.current, e, nowMs(), viewport)) detach()
   }
@@ -406,6 +519,12 @@ export function useScrollFollow(
     const el = scrollRef.current
     if (!el) return
     const top = el.scrollTop
+    if (hasOpenDeliveryPreview(el)) {
+      lastTopRef.current = top
+      if (el.scrollHeight > lastHeightRef.current) lastHeightRef.current = el.scrollHeight
+      return
+    }
+    scheduleReconcile()
     const prev = lastTopRef.current
     lastTopRef.current = top
     /*

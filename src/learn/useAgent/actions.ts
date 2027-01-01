@@ -177,7 +177,7 @@ export function useAgentActions(deps: {
         /**
          * role hint for legacy callers; **external workflows no longer use it to decide the carrier** —
          * assignment goes uniformly through `resolveWorkflowDispatch` by the global registry claim
-         * relation. Only internal continuation with an explicit target stays in private chat.
+         * relation. Only internal continuation with an explicit target stays in direct chat.
          * compact takes no voice: compaction is a maintenance operation on the current conversation,
          * and does not go through the dispatcher either.
          */
@@ -231,10 +231,10 @@ export function useAgentActions(deps: {
        * the agent reads what it needs with api.relay.get.
        *
        * Internal continuation (manual compact) carries an explicit target, or belongs to
-       * the compact maintenance turn, and runs the private-chat closed loop; it must not stuff a
+       * the compact maintenance turn, and runs the direct-chat closed loop; it must not stuff a
        * message into the group unprompted. Entries externally triggered but with a fixed target (auto
        * open lecture, error fix) use opts.viaGroup to request entering the group explicitly — never
-       * write the target role's mind directly or run the private chat.
+       * write the target role's mind directly or run the direct chat.
        */
       const external = found.id !== 'compact' && (opts?.viaGroup ?? !opts?.target)
       /*

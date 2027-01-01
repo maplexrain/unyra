@@ -11,6 +11,7 @@
  */
 
 export const GOALS_DIR = 'goals'
+export const AGENTS_DIR = 'agents'
 export const NODES_DIR = 'nodes'
 export const MANIFEST_FILE = 'manifest.json'
 export const STATIC_DIR = 'static'
@@ -29,6 +30,8 @@ export const WORKFLOW_FILE = 'workflow.json'
 /** 数据中转站（目标级共享）；旧版为 tmp.json，已不再读取 */
 export const RELAY_FILE = 'relay.json'
 export const STATIC_MANIFEST_FILE = 'manifest.json'
+/** Sidecar for conversations without a goal binding (unassociated direct + goal-less group chats), under the owning agent's directory */
+export const AGENT_CHAT_FILE = CHAT_FILE
 
 export function goalDir(goalId: string): string {
   return `${GOALS_DIR}/${goalId}`
@@ -88,6 +91,11 @@ export function goalFilesDir(goalId: string): string {
 
 export function goalChatPath(goalId: string): string {
   return `${goalDir(goalId)}/${CHAT_FILE}`
+}
+
+/** 无目标会话：`agents/{agentId}/chat.json` */
+export function agentChatPath(agentId: string): string {
+  return `${AGENTS_DIR}/${agentId}/${AGENT_CHAT_FILE}`
 }
 
 export function goalMindPath(goalId: string): string {

@@ -1,8 +1,8 @@
-/** Shared shape for the session switcher (top-left of private chat and More → Conversations). */
+/** Shared shape for the session switcher (top-left of direct chat and More → Conversations). */
 export interface SessionMenuConversation {
   id: string
   label: string
-  /** Empty private chats cannot be deleted (defaults to true when omitted). */
+  /** Empty direct chats cannot be deleted (defaults to true when omitted). */
   deletable?: boolean
 }
 
@@ -13,7 +13,7 @@ export interface SessionMenuGroupChat {
 }
 
 export interface SessionMenu {
-  /** This agent's private conversations (no group-used conversations). */
+  /** This agent's direct conversations (no group-used conversations). */
   conversations: SessionMenuConversation[]
   /** Group chat sessions (conversation contexts, not messages). */
   groupChats?: SessionMenuGroupChat[]
@@ -21,9 +21,9 @@ export interface SessionMenu {
   /** Highlighted when the active conversation is that group chat's context. */
   activeGroupId?: string | null
   onSelect: (conversationId: string) => void
-  /** Open a group chat's conversation context inside the current private chat (never switches channel). */
+  /** Open a group chat's conversation context inside the current direct chat (never switches channel). */
   onSelectGroup?: (groupId: string) => void
-  /** Delete one non-empty private conversation item (group chat items are not deletable here). */
+  /** Delete one non-empty direct conversation item (group chat items are not deletable here). */
   onDeleteConversation?: (conversationId: string) => void
   onNew: () => void
 }

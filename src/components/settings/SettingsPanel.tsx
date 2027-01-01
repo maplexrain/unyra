@@ -298,7 +298,7 @@ export default function SettingsPanel({
 
   return (
     <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
-      <nav className="flex w-[clamp(164px,17vw,196px)] shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-paper-deep px-3 py-3.5 select-none">
+      <nav className="flex w-[280px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-paper-deep px-3 py-3.5 select-none">
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}
         {tabs.map((tb) => (
           <div key={tb.key} className="flex flex-col">

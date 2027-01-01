@@ -22,9 +22,9 @@ import type { AgentProfileId } from '../../../agent/agentProfile'
 import { t } from '../../../i18n'
 import { repairAgentTabsAfterDelete } from './agentTabsRepair'
 import {
-  activatePrivateConversation,
-  openPrivateConversationOrCreate,
-} from './privateConversationSession'
+  activateDirectConversation,
+  openDirectConversationOrCreate,
+} from './directConversationSession'
 
 export { repairAgentTabsAfterDelete } from './agentTabsRepair'
 
@@ -200,7 +200,7 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** Open one agent conversation directly (private view), independent of goal tabs. */
+  /** Open one agent conversation directly (direct view), independent of goal tabs. */
   const openConversationTab = useCallback(
     (conversationId: string) => {
       const s = getLatest()
@@ -218,12 +218,12 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** Open the agent's existing empty private conversation, or create a new one when none is empty. */
-  const newPrivateConversation = useCallback(
+  /** Open the agent's existing empty direct conversation, or create a new one when none is empty. */
+  const newDirectConversation = useCallback(
     (agentId: AgentProfileId) => {
       const s = getLatest()
-      const opened = openPrivateConversationOrCreate(s, agentId)
-      set(activatePrivateConversation(opened.store, opened.conversationId))
+      const opened = openDirectConversationOrCreate(s, agentId)
+      set(activateDirectConversation(opened.store, opened.conversationId))
       return opened.conversationId
     },
     [getLatest, set],
@@ -235,7 +235,7 @@ export function useAgentTabActions({
       const s = getLatest()
       if (tab.kind === 'conv') {
         const conv = conversationById(s, tab.conversationId)
-        newPrivateConversation(roleOfConversation(conv))
+        newDirectConversation(roleOfConversation(conv))
         return
       }
       const targetGoalId =
@@ -246,7 +246,7 @@ export function useAgentTabActions({
             : null
       if (targetGoalId) handleNewGoalConversation(targetGoalId)
     },
-    [getLatest, handleNewGoalConversation, newPrivateConversation],
+    [getLatest, handleNewGoalConversation, newDirectConversation],
   )
 
   /** Clean up disk images no longer referenced after deleting a conversation / message. */
@@ -316,7 +316,7 @@ export function useAgentTabActions({
     newConversationIn,
     selectConversationIn,
     openConversationTab,
-    newPrivateConversation,
+    newDirectConversation,
     pruneImagesOf,
     removeConversation,
     fixAgentTabsAfter,

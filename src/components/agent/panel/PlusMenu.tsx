@@ -2,7 +2,7 @@
  * The '+' at the bottom-left of the composer and the menu it pops up.
  *
  * First level: File, Conversations (submenu), Compact. The Conversations submenu lists the
- * current agent's private-chat conversations (including ones also used by a group) and a
+ * current agent's direct-chat conversations (including ones also used by a group) and a
  * "New" entry. Images go through paste / drag, not listed in the menu separately.
  *
  * The panel mounts through a portal on document.body (same scheme as ModelPicker / StrategyPicker):
@@ -55,7 +55,7 @@ export function PlusMenu({
   onAttach: () => void
   /** 'Compress': turn the current conversation into a task-state snapshot (available only when the agent is idle) */
   onCompact: () => void
-  /** 'Conversations': private chat session switcher submenu */
+  /** 'Conversations': direct chat session switcher submenu */
   sessionMenu?: SessionMenu
   /** Agent answering / work running: the compress entry is greyed out */
   compactDisabled?: boolean
@@ -219,7 +219,7 @@ export function PlusMenu({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-medium text-ink-strong">{t('Conversations')}</span>
-                      <span className="block truncate text-[10.5px] text-ink-faint">{t('Switch private chat session')}</span>
+                      <span className="block truncate text-[10.5px] text-ink-faint">{t('Switch direct chat session')}</span>
                     </span>
                     <ChevronRight size={13} className="shrink-0 text-ink-faint" />
                   </button>

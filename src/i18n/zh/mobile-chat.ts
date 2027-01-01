@@ -35,7 +35,7 @@ const dict: Record<string, string> = {
   'Desktop could not find the goal for this group chat': '电脑端找不到这个群聊对应的目标',
   'No agents are available in this group chat': '群聊里还没有可调度的 Agent',
   'No group member matched that @ mention — check the name or send without @': '没有找到被 @ 的群成员，请检查名字或改用普通消息',
-  'Desktop could not find this private chat — refresh the chat list and try again': '电脑端找不到这个私聊会话，请刷新会话列表后重试',
+  'Desktop could not find this direct chat — refresh the chat list and try again': '电脑端找不到这个私聊会话，请刷新会话列表后重试',
   'Missing goal identifier': '缺少目标标识',
   'Goal title cannot be empty': '目标名称不能为空',
   'Desktop could not find this goal': '电脑端找不到这个目标',

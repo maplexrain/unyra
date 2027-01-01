@@ -8,7 +8,7 @@ import { activeOriginOf } from './origin'
 /**
  * Fallback message for a missed send: when the role wrote its reply as body text but
  * failed to call api.chat.send, the host resends the last body segment to the user's
- * private chat with an auto marker (UI shows "auto").
+ * direct chat with an auto marker (UI shows "auto").
  *
  * Only constructs the envelope; append and "whether a resend is allowed" are decided
  * in createRoleSendGate.
@@ -39,10 +39,10 @@ export function autoUserReplyEnvelope(input: {
  *   turn (used to judge whether the "last segment" was actually sent);
  * - Records successful final sends: once the model has clearly stated this is the final
  *   reply, the body fallback must not resend it a second time;
- * - Provides appendAutoReply: only when the source is the user's private chat, append
+ * - Provides appendAutoReply: only when the source is the user's direct chat, append
  *   the missed body to the user channel and mark auto.
  *
- * Group chat / agent private chat / internal_assist are never resent — those turns'
+ * Group chat / agent direct chat / internal_assist are never resent — those turns'
  * body is not for the user.
  */
 export function createRoleSendGate(input: {
@@ -54,7 +54,7 @@ export function createRoleSendGate(input: {
   roleName: string
   goalId?: string | null
   turnDelivery?: () => DeliveryRecord | undefined
-  /** Inbound channel this turn; when there is no source, use it as fallback (private chat usually has no stamp) */
+  /** Inbound channel this turn; when there is no source, use it as fallback (direct chat usually has no stamp) */
   channel?: ChannelStamp
 }): {
   chat: ChatSandboxApi

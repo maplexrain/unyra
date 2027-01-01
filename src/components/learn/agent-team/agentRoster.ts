@@ -8,7 +8,7 @@
 import { GraduationCap, NotebookPen, Palette, type LucideIcon } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
 
-/** Latest activity for the roster subtitle: take the most recent by time among thinking / work / private chat messages */
+/** Latest activity for the roster subtitle: take the most recent by time among thinking / work / direct chat messages */
 export interface AgentVoiceActivity {
   kind: 'mind' | 'work' | 'channel'
   text: string
@@ -24,7 +24,7 @@ export interface AgentVoiceStats {
   activity?: AgentVoiceActivity
   lastTime?: number
   count?: number
-  /** Unread agent messages in this role's private chat (0 hides the red dot) */
+  /** Unread agent messages in this role's direct chat (0 hides the red dot) */
   unread?: number
 }
 

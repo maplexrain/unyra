@@ -279,7 +279,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   // Global group message push: only the "current goal" AgentSlot catches it; after consuming pending, switch to group chat and locate that message.
   useGroupMentionOpen(tutorGoalId, handleOpenGroup)
 
-  // Top-bar unread entry tapped on an agent: close group chat / other views, land on its private chat.
+  // Top-bar unread entry tapped on an agent: close group chat / other views, land on its direct chat.
   useOpenAgentConversation(tutorGoalId, (conversationId) => {
     const conv = conversationById(getLatest(), conversationId)
     if (!conv) return
@@ -313,8 +313,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       }
     }
     setEmptyTutorMode(false)
-    // Private chat entry: legacy goal role chat (if any) opens in place; otherwise latest
-    // unassociated private conversation, or a fresh one. Group conversations are never auto-picked.
+    // Direct chat entry: legacy goal role chat (if any) opens in place; otherwise latest
+    // unassociated direct conversation, or a fresh one. Group conversations are never auto-picked.
     conversationActions.selectAgent(next, tabGoalId, selectConversationIn)
     scheduleFocus()
   }
@@ -377,7 +377,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     for (const [voice, list] of Object.entries(bucket)) {
       const conv = (list ?? []).find((c) => (c.works?.sessions?.length ?? 0) > 0)
       if (!conv) continue
-      // The group panel shows only work started from **this group** (tasks started from private chat or another group do not appear here)
+      // The group panel shows only work started from **this group** (tasks started from direct chat or another group do not appear here)
       const sessions = (conv.works?.sessions ?? []).filter((w) =>
         linkMatchesChannel(w.link, { channel: 'group', goalId: activeGroupGoalId ?? undefined, groupId: activeGroupId ?? undefined }) ||
         (activeGroupId ? conv.groupId === activeGroupId && (!w.link || w.link.channel === 'group') : false),
@@ -507,9 +507,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
      * all this goal's work is on this page.
      *
      * Must not match by channel kind: a work's link is the inbound snapshot of the round that
-     * created it, while the role's same conversation gets woken in turn by private input / group
+     * created it, while the role's same conversation gets woken in turn by direct input / group
      * @ / work reply; most delegation happens in the group round, so the snapshot lands as
-     * `channel: 'group'`. Matching by "private chat only recognizes user" would make this group's
+     * `channel: 'group'`. Matching by "direct chat only recognizes user" would make this group's
      * work disappear wholesale from the role page (no work row in the thinking timeline, empty
      * status panel; neither place can open or stop it). See roleWork/binding. Old data without a
      * link still matches as "show anywhere".
@@ -536,12 +536,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       conversations: goalConversations,
       sessionMenu: buildAgentSessionMenu(store, panelVoice, convId, {
         ...conversationActions,
-        deleteConversation: conversationActions.deletePrivateConversation,
+        deleteConversation: conversationActions.deleteDirectConversation,
         groups: rosterGroups,
         openGroup: (groupId) => {
           const group = rosterGroups.find((item) => item.id === groupId)
           if (!group) return
-          // Open the group context inside this private chat; the composer still sends via user channel.
+          // Open the group context inside this direct chat; the composer still sends via user channel.
           setGroupOpen(false)
           clearIndependentGroup()
           setEmptyTutorMode(false)
@@ -557,7 +557,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       onSend: (text: string, images: PendingImage[], files: PendingFile[]) => {
         if (!target) return 'sent' as const
         // user channel inbound: the dialogue layer only reads channels; the user's own words also need a source and timestamp.
-        // A pure-attachment message still needs an envelope (attachment references are backfilled by runTurn after transfer), otherwise the whole entry is invisible on the private page.
+        // A pure-attachment message still needs an envelope (attachment references are backfilled by runTurn after transfer), otherwise the whole entry is invisible on the direct page.
         const stored = conversationById(getLatest(), target.conversationId)
         let channel: ChannelStamp | undefined
         if (stored && (text.trim() || images.length || files.length)) {

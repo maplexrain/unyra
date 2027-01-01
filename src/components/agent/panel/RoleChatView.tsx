@@ -1,12 +1,12 @@
 /**
- * The role **chat layer**: draws only 'user ↔ current role' private-chat messages.
+ * The role **chat layer**: draws only 'user ↔ current role' direct-chat messages.
  *
  * The viewpoint is the **current user**, not the role: the user's own words are on the right,
  * agent replies on the left. Names and avatars come from the app's real identity modules —
  * users go through user/profile, agents through agent profile; each message finds its role
  * avatar by `from.id`, the current tab's avatar cannot be applied uniformly.
  *
- * The private-chat layer no longer shows the Agent channel's internal handoffs; that belongs to
+ * The direct-chat layer no longer shows the Agent channel's internal handoffs; that belongs to
  * the mind layer, and group chat has its own group page. Tool, thinking and work internal
  * processes do not enter here either.
  */
@@ -55,7 +55,7 @@ export function RoleChatView({
   agentName,
   agentAvatarId,
   agentVoice = 'tutor',
-  /** Whether the current role is working; 'working / idle' shows after the private-chat bubble name */
+  /** Whether the current role is working; 'working / idle' shows after the direct-chat bubble name */
   agentRunning,
   agentNames,
   agentAvatars,
@@ -79,7 +79,7 @@ export function RoleChatView({
   agentVoice?: string
   /** Current role work state; true = working, false = idle, undefined = hidden */
   agentRunning?: boolean
-  /** Display names of all roles: a private chat may contain replies from another role; the name is taken by from.id */
+  /** Display names of all roles: a direct chat may contain replies from another role; the name is taken by from.id */
   agentNames?: Partial<Record<string, string>>
   /** Avatar ids of all roles: same reason, the current tab's avatar cannot be applied uniformly */
   agentAvatars?: Partial<Record<string, string>>
@@ -91,7 +91,7 @@ export function RoleChatView({
   onAskHover?: (askId: string, hovering: boolean) => void
   /** Open a local file from the delivery component */
   onOpenFile?: (pathOrRel: string, title?: string) => void
-  /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the current private-chat channel */
+  /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the current direct-chat channel */
   onSuggest?: (text: string) => void
   /** Open an embedded web page (agent-browser bubble) in the document-area tab */
   onOpenWebPage?: (url: string, tabId?: string) => void
@@ -121,7 +121,7 @@ export function RoleChatView({
   const [quoteFocus, setQuoteFocus] = useState<{ id: string; index: number } | null>(null)
   const [quoteFlashId, setQuoteFlashId] = useState<string | null>(null)
 
-  /** The private-chat layer keeps only the user channel: Agent-channel internal handoffs do not appear here */
+  /** The direct-chat layer keeps only the user channel: Agent-channel internal handoffs do not appear here */
   const allVisible = useMemo(() => channels.filter((m) => m.kind === 'user'), [channels])
   const { start, hasOlder, sentinelRef } = useRecentWindow(
     allVisible.length,
@@ -224,7 +224,7 @@ export function RoleChatView({
   /**
    * Recipient above the bubble, `> xxx`: user-to-current-role uses the role's real name;
    * agent-to-user uses the user's nickname; other internal Agent-channel people no longer show
-   * in a private chat.
+   * in a direct chat.
    */
   const recipientOf = (m: ChannelMessage): string => {
     if (m.to.kind === 'user') return userName
@@ -401,7 +401,7 @@ export function RoleChatView({
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink-faint">
         <ChannelEmptyAvatar voice={agentVoice} avatarId={agentAvatarId} />
-        <div className="mt-2 text-[13px]">{t('This is the private chat between you and the current agent')}</div>
+        <div className="mt-2 text-[13px]">{t('This is the direct chat between you and the current agent')}</div>
         <div className="max-w-[320px] text-[11.5px] leading-relaxed">
           {t('Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.')}
         </div>
@@ -491,7 +491,7 @@ export function RoleChatView({
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-faint">
           <ChannelEmptyAvatar voice={agentVoice} avatarId={agentAvatarId} />
-          <div className="mt-2 text-[13px]">{t('This is the private chat between you and the current agent')}</div>
+          <div className="mt-2 text-[13px]">{t('This is the direct chat between you and the current agent')}</div>
           <div className="max-w-[320px] text-[11.5px] leading-relaxed">
             {t('Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.')}
           </div>

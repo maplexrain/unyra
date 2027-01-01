@@ -64,7 +64,7 @@ describe('agentPinning 置顶与排序机制', () => {
     expect(reloaded2.has('tutor')).toBe(false)
   })
 
-  it('sortAgentsByPinAndOrder：置顶优先；未置顶外部永远排在内置之后，不再按消息时间', () => {
+  it('sortAgentsByPinAndOrder：未提供消息时间时回退到置顶优先 + 固定内置顺序、外部保持输入顺序', () => {
     const list: Array<{ id: AgentTeamMode }> = [
       { id: 'tutor' },
       { id: 'examiner' },
@@ -83,6 +83,31 @@ describe('agentPinning 置顶与排序机制', () => {
       'tutor',
       'designer',
       '新智能体',
+    ])
+  })
+
+  it('sortAgentsByPinAndOrder：置顶优先，各置顶层内按最后消息时间倒序，无消息时回退固定顺序', () => {
+    const list: Array<{ id: AgentTeamMode; lastMessageAt: number }> = [
+      { id: 'tutor', lastMessageAt: 500 },
+      { id: 'examiner', lastMessageAt: 100 },
+      { id: 'designer', lastMessageAt: 900 },
+      { id: '新智能体' as AgentTeamMode, lastMessageAt: 700 },
+      { id: '新智能体-2' as AgentTeamMode, lastMessageAt: 50 },
+      { id: '新智能体-3' as AgentTeamMode, lastMessageAt: 0 },
+    ]
+    const pinnedSet = new Set<AgentTeamMode>(['examiner', '新智能体-2' as AgentTeamMode])
+    const timeOf = (item: { lastMessageAt: number }) => item.lastMessageAt
+
+    const sorted = sortAgentsByPinAndOrder(list, pinnedSet, timeOf)
+    expect(sorted.map((s) => s.id)).toEqual([
+      // Pinned cohort: examiner (100) before new-agent-2 (50), even though both are older than unpinned items
+      'examiner',
+      '新智能体-2',
+      // Unpinned cohort: newest message first; the no-message external agent stays last
+      'designer',
+      '新智能体',
+      'tutor',
+      '新智能体-3',
     ])
   })
 

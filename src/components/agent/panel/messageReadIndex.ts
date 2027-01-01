@@ -9,7 +9,7 @@
  *
  * Stored in localStorage: this is pure interface small state, not state.json (not synced across
  * devices, and it must not pollute learning data). Channel names are composed by the caller:
- * group `group:{goalId}`, comment thread `group:{goalId}:thread:{rootId}`, private chat
+ * group `group:{goalId}`, comment thread `group:{goalId}:thread:{rootId}`, direct chat
  * `role:{conversationId}`.
  */
 import { useEffect, useSyncExternalStore } from 'react'
@@ -29,7 +29,7 @@ export interface ChatReadMark {
 }
 
 const STORE_KEY = 'moji.chat-read-index.v1'
-/** Channel cap: group + thread + private chat; normal use never reaches this many, it only guards against an unbounded localStorage */
+/** Channel cap: group + thread + direct chat; normal use never reaches this many, it only guards against an unbounded localStorage */
 const MAX_CHANNELS = 64
 
 let cache: Record<string, ChatReadMark> | null = null
@@ -141,7 +141,7 @@ export function unreadAfter(messages: readonly ChatMessageLike[], mark: ChatRead
 
 /**
  * Roster 'agent unread': count only messages sent by the agent (direction=out); the user's own
- * messages are not counted. With no browse record, the whole private chat counts as unread —
+ * messages are not counted. With no browse record, the whole direct chat counts as unread —
  * the other side has never been opened.
  */
 export function unreadAgentRepliesAfter(

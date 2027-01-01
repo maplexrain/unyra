@@ -27,7 +27,7 @@ import { useMessageList } from './panel/useMessageList'
 import { useChatReadIndex } from './panel/messageReadIndex'
 import { ComposerUi } from './panel/useComposerUi'
 import { PaceStrip } from './panel/PaceStrip'
-import { FollowLatestButton } from './panel/MessageBubble'
+import { ChatSideToolbar } from './panel/ChatSideToolbar'
 import { WorkMenu } from './panel/WorkMenu'
 import { RoleChatView } from './panel/RoleChatView'
 import { MindInspector } from './panel/MindInspector'
@@ -73,7 +73,7 @@ interface Props {
   emptyName?: string
   /** Current role's avatar id (after agent profile override); used by the chat header and message rows */
   agentAvatarId?: string
-  /** Display names / avatar ids of all roles: a private chat may show another role's reply, looked up by from.id */
+  /** Display names / avatar ids of all roles: a direct chat may show another role's reply, looked up by from.id */
   agentNames?: Partial<Record<string, string>>
   agentAvatars?: Partial<Record<string, string>>
   /** Id of the reply still in progress: it entered the session incrementally (incremental persistence) within the turn; the list must exclude it to avoid drawing both sides */
@@ -110,7 +110,7 @@ interface Props {
   onStop: () => void
   /** 'More → Compress': compress the current conversation into a task-state snapshot (allowed only when the agent is idle) */
   onCompact: () => void
-  /** 'More → Conversations': private chat session switcher submenu */
+  /** 'More → Conversations': direct chat session switcher submenu */
   sessionMenu?: SessionMenu
   /** Compressing (entry shows 'Compressing…' and is disabled) */
   compacting?: boolean
@@ -813,7 +813,7 @@ export default function AgentPanel({
           <span className="text-[13px] font-medium tabular-nums text-ink-strong">{zoomPct}%</span>
         </div>
 
-        {!pinned && <FollowLatestButton onClick={restoreFollow} unread={unread} className="bottom-3 right-8" />}
+        <ChatSideToolbar follow={{ onClick: restoreFollow, unread, disabled: pinned }} />
         </div>
 
         {showInspector && (

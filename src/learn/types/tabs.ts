@@ -169,7 +169,7 @@ export type TabRef =
   | { kind: 'knowledge' }
   /**
    * Agent team tab: multi-agent collaboration center, split left/right (group/
-   * private chat on the left, goal agent list and collaboration hall on the right)
+   * direct chat on the left, goal agent list and collaboration hall on the right)
    */
   | { kind: 'agentTeam'; goalId?: string }
   /** Blank tab (back page): shows the no-tab guidance card; used for quick new creation or as a fallback tab */
@@ -207,7 +207,7 @@ export type TabRef =
  */
 export type AgentTabRef =
   | { kind: 'goal'; goalId: string; conversationId: string | null }
-  /** A conversation opened directly (private view): may be unassociated, goal-bound, or group-bound */
+  /** A conversation opened directly (direct view): may be unassociated, goal-bound, or group-bound */
   | { kind: 'conv'; conversationId: string }
   | { kind: 'work'; conversationId: string; workId: string }
 

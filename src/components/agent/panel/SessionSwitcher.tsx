@@ -1,7 +1,7 @@
 /**
- * Session switcher at the top-left of the private chat, left of the Chat / Thinking tabs.
+ * Session switcher at the top-left of the direct chat, left of the Chat / Thinking tabs.
  * The menu lists conversation contexts only: group chats (goal-bound and independent) plus
- * this agent's private chats. It never lists single messages.
+ * this agent's direct chats. It never lists single messages.
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -31,9 +31,9 @@ export function SessionSwitcher({ menu }: { menu: SessionMenu }) {
     })
   }, [open])
 
-  const activePrivate = menu.conversations.find((conv) => conv.id === menu.activeId)
+  const activeDirect = menu.conversations.find((conv) => conv.id === menu.activeId)
   const activeGroup = menu.groupChats?.find((group) => group.id === menu.activeGroupId)
-  const activeLabel = activeGroup?.label || activePrivate?.label || t('Current conversation')
+  const activeLabel = activeGroup?.label || activeDirect?.label || t('Current conversation')
   const groupChats = menu.groupChats ?? []
 
   return (
@@ -48,7 +48,7 @@ export function SessionSwitcher({ menu }: { menu: SessionMenu }) {
         title={activeLabel}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-7 min-w-0 max-w-[180px] shrink items-center gap-1.5 rounded-lg border border-line/70 bg-card/65 px-2 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:bg-card hover:text-ink-strong"
+        className="flex h-7 min-w-[200px] max-w-[280px] shrink items-center gap-1.5 rounded-lg border border-line/70 bg-card/65 px-2 text-[11.5px] text-ink-soft transition hover:border-line-strong hover:bg-card hover:text-ink-strong"
       >
         {activeGroup ? (
           <MessagesSquare size={12} className="shrink-0 text-ink-faint" />
@@ -130,9 +130,9 @@ export function SessionSwitcher({ menu }: { menu: SessionMenu }) {
                   </div>
                 )}
 
-                <div data-session-private-section>
+                <div data-session-direct-section>
                   <div className="px-2 pb-1 pt-1 text-[10px] font-semibold tracking-wide text-ink-faint">
-                    {t('Private chat')}
+                    {t('Direct chat')}
                   </div>
                   {menu.conversations.length === 0 && (
                     <div className="px-2.5 py-2 text-[11px] text-ink-faint">{t('No conversations yet')}</div>
@@ -143,7 +143,7 @@ export function SessionSwitcher({ menu }: { menu: SessionMenu }) {
                     return (
                       <div
                         key={conv.id}
-                        data-session-private-row={conv.id}
+                        data-session-direct-row={conv.id}
                         className={
                           'group flex w-full items-center gap-0.5 rounded-xl transition hover:bg-line/50 ' +
                           (active ? 'bg-seal/10' : '')
@@ -178,8 +178,8 @@ export function SessionSwitcher({ menu }: { menu: SessionMenu }) {
                             data-session-delete={conv.id}
                             disabled={!deletable}
                             aria-disabled={!deletable}
-                            aria-label={t('Delete private chat')}
-                            title={deletable ? t('Delete private chat') : t('Empty private chats cannot be deleted')}
+                            aria-label={t('Delete direct chat')}
+                            title={deletable ? t('Delete direct chat') : t('Empty direct chats cannot be deleted')}
                             onClick={(e) => {
                               e.stopPropagation()
                               if (!deletable) return

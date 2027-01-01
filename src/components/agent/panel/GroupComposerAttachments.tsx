@@ -1,8 +1,8 @@
 /**
  * The pending-attachment row above the group composer: image thumbnails + file chips.
  *
- * Same look as the private chat composer's attachment row (same ImageThumb / FileChip
- * components); state lives in useGroupAttachments instead — group chats have no private-chat
+ * Same look as the direct chat composer's attachment row (same ImageThumb / FileChip
+ * components); state lives in useGroupAttachments instead — group chats have no direct-chat
  * draft or conversation history.
  */
 import type { PendingFile, PendingImage } from '../../../agent/types'

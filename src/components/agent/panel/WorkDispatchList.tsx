@@ -3,7 +3,7 @@
  *
  * It is not a message, is not written into the session, and does not take part in the
  * context: derived live from the host's current role `WorkSession[]`, hung in the right
- * status panel of the mind page (or the private-chat message list), so the user sees at a
+ * status panel of the mind page (or the direct-chat message list), so the user sees at a
  * glance 'what jobs this role has, how far each got, and how much context it took'.
  *
  * Click the card body to enter that work's messages; on the right are delete / terminate.
@@ -55,7 +55,7 @@ export function WorkDispatchList({
   works: WorkSession[]
   onOpenWork?: (workId: string) => void
   activeWorkId?: string | null
-  /** Private chat uses 'current agent's work'; the mind keeps the old title */
+  /** Direct chat uses 'current agent's work'; the mind keeps the old title */
   title?: string
   /** Embedded in the status panel: do not draw its own card shell */
   embedded?: boolean

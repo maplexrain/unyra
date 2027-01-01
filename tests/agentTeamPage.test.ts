@@ -392,6 +392,34 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     host.remove()
   })
 
+  it('AgentRosterSidebar 的智能体分组按最后消息时间倒序排列', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => {
+      root.render(
+        createElement(AgentRosterSidebar, {
+          mode: 'tutor',
+          onSelectMode: () => {},
+          activeGoalTitle: null,
+          voiceStats: {
+            tutor: { running: false, hasAsk: false, lastTime: 100 },
+            examiner: { running: false, hasAsk: false, lastTime: 300 },
+            designer: { running: false, hasAsk: false, lastTime: 200 },
+          },
+        }),
+      )
+    })
+    const order = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((tab) =>
+      ['导师龟', '做题龟', '设计龟'].find((name) => tab.textContent?.includes(name)),
+    )
+    expect(order).toEqual(['做题龟', '设计龟', '导师龟'])
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
   it('AgentRosterSidebar 的副标题优先显示实时动态（work / 私聊），而不是笼统的「正在执行…」', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)

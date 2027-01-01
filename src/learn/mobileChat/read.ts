@@ -1,7 +1,7 @@
 /**
  * Build mobile chat summaries and thread snapshots from the live desktop stores:
  * - group chats come from the separate group-chat ledger (one per learning goal);
- * - private chats come from each role conversation's `channels` (kind: 'user'), with a legacy
+ * - direct chats come from each role conversation's `channels` (kind: 'user'), with a legacy
  *   fallback to the visible thinking-layer messages when no channel log exists yet;
  * - live running / streaming state comes from the runtime mirror updated by useAgent.
  */
@@ -18,26 +18,29 @@ import { getMobileAgentMembers, memberNameOf, type MobileAgentMember } from './r
 import { getMobileAgentRuntime } from './runtime'
 
 export const GROUP_CHAT_PREFIX = 'group:'
-export const PRIVATE_CHAT_PREFIX = 'private:'
+export const DIRECT_CHAT_PREFIX = 'direct:'
+/** Legacy direct-chat id prefix kept readable for already-shared links */
+const LEGACY_LINK_PREFIX = 'private:'
 
 export function groupChatIdOf(goalId: string): string {
   return GROUP_CHAT_PREFIX + goalId
 }
 
-export function privateChatIdOf(conversationId: string): string {
-  return PRIVATE_CHAT_PREFIX + conversationId
+export function directChatIdOf(conversationId: string): string {
+  return DIRECT_CHAT_PREFIX + conversationId
 }
 
-export type ParsedChatId = { kind: 'group'; goalId: string } | { kind: 'private'; conversationId: string }
+export type ParsedChatId = { kind: 'group'; goalId: string } | { kind: 'direct'; conversationId: string }
 
 export function parseChatId(chatId: string): ParsedChatId | null {
   if (chatId.startsWith(GROUP_CHAT_PREFIX)) {
     const goalId = chatId.slice(GROUP_CHAT_PREFIX.length)
     return goalId ? { kind: 'group', goalId } : null
   }
-  if (chatId.startsWith(PRIVATE_CHAT_PREFIX)) {
-    const conversationId = chatId.slice(PRIVATE_CHAT_PREFIX.length)
-    return conversationId ? { kind: 'private', conversationId } : null
+  for (const prefix of [DIRECT_CHAT_PREFIX, LEGACY_LINK_PREFIX]) {
+    if (!chatId.startsWith(prefix)) continue
+    const conversationId = chatId.slice(prefix.length)
+    return conversationId ? { kind: 'direct', conversationId } : null
   }
   return null
 }
@@ -63,14 +66,14 @@ function previewOfMessage(m: LinkChatMessage): string {
   return compactPreview(prefix + body)
 }
 
-export function visiblePrivateChannels(conv: Conversation): ChannelMessage[] {
+export function visibleDirectChannels(conv: Conversation): ChannelMessage[] {
   return (conv.channels ?? []).filter((m) => m.kind === 'user').sort((a, b) => a.ts - b.ts)
 }
 
 function legacyVisibleMessages(conv: Conversation) {
-  // Once a channel log exists, the private thread is defined solely by `kind === 'user'` channel
+  // Once a channel log exists, the direct thread is defined solely by `kind === 'user'` channel
   // entries; the thinking-layer `messages` array mixes in group / work / agent-channel turns and
-  // must never leak into the private chat as a fallback.
+  // must never leak into the direct chat as a fallback.
   if ((conv.channels ?? []).length > 0) return []
   const sorted = conv.messages.filter((m) => !m.hidden).sort((a, b) => a.ts - b.ts)
   const out: Conversation['messages'] = []
@@ -89,15 +92,15 @@ function legacyVisibleMessages(conv: Conversation) {
   return out
 }
 
-/** Last visible message of a private conversation, normalized for mobile */
-export function lastPrivateMessage(
+/** Last visible message of a direct conversation, normalized for mobile */
+export function lastDirectMessage(
   chatId: string,
   conv: Conversation,
   roleId: string,
   roleName: string,
   agents: readonly MobileAgentMember[],
 ): LinkChatMessage | null {
-  const channels = visiblePrivateChannels(conv)
+  const channels = visibleDirectChannels(conv)
   if (channels.length) return formatChannelMessage(chatId, channels[channels.length - 1]!, agents)
   const legacy = legacyVisibleMessages(conv)
   for (let i = legacy.length - 1; i >= 0; i--) {
@@ -131,7 +134,7 @@ function lastGroupPreview(messages: ChannelMessage[], agents: readonly MobileAge
   return { preview: '', ts, count }
 }
 
-function privateTitle(roleId: string, agents: readonly MobileAgentMember[]): string {
+function directTitle(roleId: string, agents: readonly MobileAgentMember[]): string {
   return memberNameOf(agents, roleId) || t('Unknown member')
 }
 
@@ -150,7 +153,7 @@ export function buildChatList(store: LearnStore, goalId?: string | null): LinkCh
     : allGoals[0]?.id ?? null
   const activeGoalId = goalId || fallbackGoalId
   const out: LinkChatSummary[] = []
-  const seenPrivate = new Set<string>()
+  const seenDirect = new Set<string>()
   const memberAvatarIds = agents.slice(0, 4).map((a) => a.avatarId).filter(Boolean)
 
   for (const goal of goals) {
@@ -182,18 +185,18 @@ export function buildChatList(store: LearnStore, goalId?: string | null): LinkCh
       if (!isActive && !memberIds.has(roleId)) continue
       const conv = roleConversationsOfGoal(store, goal.id, roleId as Parameters<typeof roleConversationsOfGoal>[2])[0]
       const conversationId = conv?.id ?? roleConversationId(goal.id, roleId as Parameters<typeof roleConversationId>[1])
-      const chatId = privateChatIdOf(conversationId)
-      if (seenPrivate.has(chatId)) continue
+      const chatId = directChatIdOf(conversationId)
+      if (seenDirect.has(chatId)) continue
       if (!conv && !isActive) continue
-      seenPrivate.add(chatId)
-      const title = privateTitle(roleId, agents)
-      const lastMsg = conv ? lastPrivateMessage(chatId, conv, roleId, title, agents) : null
-      const legacyCount = conv && !visiblePrivateChannels(conv).length ? legacyVisibleMessages(conv).filter((m) => formatLegacyMessage(roleId, title, m)).length : 0
-      const messageCount = conv ? visiblePrivateChannels(conv).length || legacyCount : 0
+      seenDirect.add(chatId)
+      const title = directTitle(roleId, agents)
+      const lastMsg = conv ? lastDirectMessage(chatId, conv, roleId, title, agents) : null
+      const legacyCount = conv && !visibleDirectChannels(conv).length ? legacyVisibleMessages(conv).filter((m) => formatLegacyMessage(roleId, title, m)).length : 0
+      const messageCount = conv ? visibleDirectChannels(conv).length || legacyCount : 0
       const member = agents.find((a) => a.id === roleId)
       out.push({
         id: chatId,
-        kind: 'private',
+        kind: 'direct',
         title,
         goalId: goal.id,
         goalTitle,
@@ -217,7 +220,7 @@ export function buildChatList(store: LearnStore, goalId?: string | null): LinkCh
   return out
 }
 
-function resolvePrivateConversation(
+function resolveDirectConversation(
   store: LearnStore,
   conversationId: string,
   agents: readonly MobileAgentMember[],
@@ -225,7 +228,7 @@ function resolvePrivateConversation(
   const existing = store.conversations.find((c) => c.id === conversationId)
   if (existing) {
     const roleId = roleOfConversation(existing)
-    return { conv: existing, roleId, title: privateTitle(roleId, agents), goalId: existing.goalId }
+    return { conv: existing, roleId, title: directTitle(roleId, agents), goalId: existing.goalId }
   }
   for (const goal of store.goals ?? []) {
     for (const agent of agents) {
@@ -235,7 +238,7 @@ function resolvePrivateConversation(
     }
   }
   const roleId = roleOfConversation(undefined)
-  return { roleId, title: privateTitle(roleId, agents) }
+  return { roleId, title: directTitle(roleId, agents) }
 }
 
 /**
@@ -283,7 +286,7 @@ export function buildThread(
   const runtime = getMobileAgentRuntime()
 
   if (!parsed) {
-    return { chatId, kind: 'private', title: t('Unknown chat'), messages: [], running: false, updatedAt: 0, hasMore: false }
+    return { chatId, kind: 'direct', title: t('Unknown chat'), messages: [], running: false, updatedAt: 0, hasMore: false }
   }
 
   if (parsed.kind === 'group') {
@@ -317,7 +320,7 @@ export function buildThread(
     }
   }
 
-  const { conv, roleId, title } = resolvePrivateConversation(store, parsed.conversationId, agents)
+  const { conv, roleId, title } = resolveDirectConversation(store, parsed.conversationId, agents)
   const running = conv ? Boolean(runtime.running[conv.id]) : false
   const streamingText = conv ? liveTextOf(runtime.streams[conv.id]?.parts) : ''
   let messages: LinkChatMessage[] = []
@@ -325,7 +328,7 @@ export function buildThread(
   let hasMore = false
 
   if (conv) {
-    const channels = visiblePrivateChannels(conv)
+    const channels = visibleDirectChannels(conv)
     if (sinceTs && sinceTs > 0) {
       const formatted = channels.length
         ? channels.slice(-INCREMENTAL_WINDOW).map((m) => formatChannelMessage(chatId, m, agents))
@@ -366,7 +369,7 @@ export function buildThread(
   const lastTs = messages.length ? messages[messages.length - 1]!.ts : 0
   return {
     chatId,
-    kind: 'private',
+    kind: 'direct',
     title,
     messages,
     running,
@@ -376,7 +379,7 @@ export function buildThread(
   }
 }
 
-/** Helper used when sending into an empty active-goal private chat (deterministic conversation id) */
+/** Helper used when sending into an empty active-goal direct chat (deterministic conversation id) */
 export function nodeIdOfGoal(store: LearnStore, goalId: string): string | null {
   const goal = goalById(store, goalId)
   if (goal?.rootNodeId) return goal.rootNodeId

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 /**
- * Private chat session switching: selecting an agent defaults to an unassociated private
+ * Direct chat session switching: selecting an agent defaults to an unassociated direct
  * conversation (never auto-picking a group conversation). The switcher can open a group chat's
- * context inside the current private chat; the composer keeps sending through the private channel.
+ * context inside the current direct chat; the composer keeps sending through the direct channel.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -24,7 +24,7 @@ function withMessage(store: LearnStore, conversationId: string): LearnStore {
   }
 }
 
-describe('agent private session switching', () => {
+describe('agent direct session switching', () => {
   beforeEach(async () => {
     await hydrateGroupChat(null)
   })
@@ -32,7 +32,7 @@ describe('agent private session switching', () => {
     await hydrateGroupChat(null)
   })
 
-  it('reuses and protects empty private chats, replaces the sole deleted private chat, and opens a group context inside private chat', () => {
+  it('reuses and protects empty direct chats, replaces the sole deleted direct chat, and opens a group context inside direct chat', () => {
     ensureGroupChat({ id: 'grp-1', goalId: null, agentIds: [] })
     let store: LearnStore = emptyLearnStore()
     const bound = bindAgentToGroup(store, 'grp-1', 'tutor')
@@ -59,78 +59,78 @@ describe('agent private session switching', () => {
     })
 
     act(() => {
-      api!.openAgentPrivate('tutor')
+      api!.openAgentDirect('tutor')
     })
-    const private1 = store.conversations.find((c) => c.id === store.activeConversationId)!
-    expect(private1.id).not.toBe(bound.conversationId)
-    expect(private1.groupId).toBeUndefined()
-    expect(private1.goalId).toBeUndefined()
-    expect(store.agentActiveTab).toBe('cv:' + private1.id)
+    const direct1 = store.conversations.find((c) => c.id === store.activeConversationId)!
+    expect(direct1.id).not.toBe(bound.conversationId)
+    expect(direct1.groupId).toBeUndefined()
+    expect(direct1.goalId).toBeUndefined()
+    expect(store.agentActiveTab).toBe('cv:' + direct1.id)
 
-    // "New private chat" reuses the existing empty private conversation instead of stacking duplicates.
+    // "New direct chat" reuses the existing empty direct conversation instead of stacking duplicates.
     let createdId = ''
     act(() => {
-      createdId = api!.newPrivateConversation('tutor')
+      createdId = api!.newDirectConversation('tutor')
     })
-    expect(createdId).toBe(private1.id)
+    expect(createdId).toBe(direct1.id)
     expect(store.conversations.filter((c) => !c.groupId && !c.goalId)).toHaveLength(1)
 
-    // Once it has content, New creates a fresh empty private chat; clicking New again reuses it.
-    store = withMessage(store, private1.id)
+    // Once it has content, New creates a fresh empty direct chat; clicking New again reuses it.
+    store = withMessage(store, direct1.id)
     act(() => {
-      createdId = api!.newPrivateConversation('tutor')
+      createdId = api!.newDirectConversation('tutor')
     })
-    expect(createdId).not.toBe(private1.id)
+    expect(createdId).not.toBe(direct1.id)
     expect(store.activeConversationId).toBe(createdId)
     expect(store.agentActiveTab).toBe('cv:' + createdId)
     expect(store.conversations.filter((c) => !c.groupId && !c.goalId)).toHaveLength(2)
     act(() => {
-      expect(api!.newPrivateConversation('tutor')).toBe(createdId)
+      expect(api!.newDirectConversation('tutor')).toBe(createdId)
     })
     expect(store.conversations.filter((c) => !c.groupId && !c.goalId)).toHaveLength(2)
 
-    // An empty private chat can never be deleted: it stays and remains active.
+    // An empty direct chat can never be deleted: it stays and remains active.
     act(() => {
-      api!.deletePrivateConversation(createdId)
+      api!.deleteDirectConversation(createdId)
     })
     expect(store.conversations.some((c) => c.id === createdId)).toBe(true)
     expect(store.activeConversationId).toBe(createdId)
     expect(store.agentActiveTab).toBe('cv:' + createdId)
 
-    // Once non-empty, deleting the active private chat switches to the other existing private chat.
+    // Once non-empty, deleting the active direct chat switches to the other existing direct chat.
     store = withMessage(store, createdId)
     act(() => {
-      api!.deletePrivateConversation(createdId)
+      api!.deleteDirectConversation(createdId)
     })
     expect(store.conversations.some((c) => c.id === createdId)).toBe(false)
     expect(store.conversations.filter((c) => !c.groupId && !c.goalId)).toHaveLength(1)
-    expect(store.activeConversationId).toBe(private1.id)
-    expect(store.agentActiveTab).toBe('cv:' + private1.id)
+    expect(store.activeConversationId).toBe(direct1.id)
+    expect(store.agentActiveTab).toBe('cv:' + direct1.id)
     expect((store.agentTabs ?? []).some((tab) => tab.kind === 'conv' && tab.conversationId === createdId)).toBe(false)
 
-    // Deleting the only (non-empty) private chat immediately creates a fresh empty private chat.
+    // Deleting the only (non-empty) direct chat immediately creates a fresh empty direct chat.
     act(() => {
-      api!.deletePrivateConversation(private1.id)
+      api!.deleteDirectConversation(direct1.id)
     })
     const replacement = store.conversations.find((c) => c.id === store.activeConversationId)!
-    expect(replacement.id).not.toBe(private1.id)
+    expect(replacement.id).not.toBe(direct1.id)
     expect(replacement.groupId).toBeUndefined()
     expect(replacement.goalId).toBeUndefined()
     expect(replacement.messages).toEqual([])
-    expect(store.conversations.some((c) => c.id === private1.id)).toBe(false)
+    expect(store.conversations.some((c) => c.id === direct1.id)).toBe(false)
     expect(store.conversations.filter((c) => !c.groupId && !c.goalId)).toHaveLength(1)
     expect(store.agentActiveTab).toBe('cv:' + replacement.id)
-    expect((store.agentTabs ?? []).some((tab) => tab.kind === 'conv' && tab.conversationId === private1.id)).toBe(false)
+    expect((store.agentTabs ?? []).some((tab) => tab.kind === 'conv' && tab.conversationId === direct1.id)).toBe(false)
     expect((store.agentTabs ?? []).some((tab) => tab.kind === 'conv' && tab.conversationId === replacement.id)).toBe(true)
 
     // The newly created replacement is empty too, so it is protected as well.
     act(() => {
-      api!.deletePrivateConversation(replacement.id)
+      api!.deleteDirectConversation(replacement.id)
     })
     expect(store.activeConversationId).toBe(replacement.id)
     expect(store.conversations.some((c) => c.id === replacement.id)).toBe(true)
 
-    // Selecting the group chat opens its existing conversation context as a conv tab inside private chat.
+    // Selecting the group chat opens its existing conversation context as a conv tab inside direct chat.
     let openedGroupId = ''
     act(() => {
       openedGroupId = api!.openGroupConversation('tutor', 'grp-1', null)
@@ -152,7 +152,7 @@ describe('agent private session switching', () => {
     expect(independentConv.goalId).toBeUndefined()
     expect(store.activeConversationId).toBe(independentConvId)
     expect(store.agentActiveTab).toBe('cv:' + independentConvId)
-    // Opening group contexts does not touch the private chat list.
+    // Opening group contexts does not touch the direct chat list.
     expect(store.conversations.filter((c) => !c.groupId && !c.goalId)).toHaveLength(1)
     expect(store.activeConversationId).not.toBe(replacement.id)
 

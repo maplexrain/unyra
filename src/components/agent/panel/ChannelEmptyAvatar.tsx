@@ -1,5 +1,5 @@
 /**
- * Avatar shown in an empty private message list: the current private channel's agent avatar
+ * Avatar shown in an empty direct message list: the current direct channel's agent avatar
  * (configured image or its role fallback icon), never a generic sparkle placeholder.
  */
 import { MessageSquare } from 'lucide-react'
@@ -19,7 +19,7 @@ export function ChannelEmptyAvatar({
   const meta = voice ? AGENT_ROSTER_META[voice as AgentTeamMode] : undefined
   return (
     <span
-      data-empty-channel-avatar="private"
+      data-empty-channel-avatar="direct"
       className={
         'flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border shadow-[0_4px_14px_rgba(31,27,23,0.10)] ' +
         (meta?.avatarClass ?? 'border-line/70 bg-card/70 text-ink-soft')

@@ -58,7 +58,7 @@ describe('mobileChat formatChannelMessage', () => {
 
   it('keeps user messages as right-side user bubbles', () => {
     const out = formatChannelMessage(
-      'private:cv1',
+      'direct:cv1',
       msg({ from: { kind: 'user', id: 'user', name: '小明' }, text: '你好' }),
       agents,
     )
@@ -71,7 +71,7 @@ describe('mobileChat formatChannelMessage', () => {
 
   it('normalizes setting-change cards', () => {
     const out = formatChannelMessage(
-      'private:cv1',
+      'direct:cv1',
       msg({
         text: '已调整外观设置',
         setting: {

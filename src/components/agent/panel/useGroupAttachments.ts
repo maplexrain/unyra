@@ -3,7 +3,7 @@
  * URL), other files through PendingFile (text / binary); on send the group bridge re-stores
  * them into the target resource library.
  *
- * Same discipline as the private-chat useComposer attachment segment: **in memory only**, written
+ * Same discipline as the direct-chat useComposer attachment segment: **in memory only**, written
  * to disk at the moment they are sent. Its own file because the group composer is not a Composer
  * (no conversation history or model-menu state).
  */

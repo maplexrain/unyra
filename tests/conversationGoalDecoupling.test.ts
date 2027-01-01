@@ -3,7 +3,7 @@
  * - groups are independent entities and may or may not bind a goal;
  * - goal <-> group is one-to-one and mirrored;
  * - group -> agent is one-way, binding an agent creates its group conversation;
- * - private chat defaults to an unassociated conversation and can explicitly switch to group sessions.
+ * - direct chat defaults to an unassociated conversation and can explicitly switch to group sessions.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyLearnStore } from '../src/learn/store/empty'
@@ -20,9 +20,9 @@ import {
 } from '../src/learn/groupBindings'
 import {
   agentConversations,
-  createPrivateConversation,
+  createDirectConversation,
   ensureGroupAgentConversation,
-  ensurePrivateConversation,
+  ensureDirectConversation,
   roleOfConversation,
 } from '../src/learn/roleWork/roles'
 import { chatChannelsOf } from '../src/learn/roleWork/channels'
@@ -60,7 +60,7 @@ describe('group / goal / agent conversation bindings', () => {
     // Conversation is owned by the agent and reachable from its session list.
     expect(agentConversations(store, 'tutor').map((c) => c.id)).toContain(conv.id)
 
-    // Unbinding keeps the history as an unassociated private conversation.
+    // Unbinding keeps the history as an unassociated direct conversation.
     store = unbindAgentFromGroup(store, 'grp-1', 'tutor')
     expect(getGroupChat('grp-1')?.agentIds).toEqual([])
     const kept = store.conversations.find((c) => c.id === conv.id)!
@@ -120,14 +120,14 @@ describe('group / goal / agent conversation bindings', () => {
     expect(getGroupChat('grp-2')?.goalId).toBe('goal-b')
   })
 
-  it('private chat defaults to an unassociated conversation even when a group session is the only one', () => {
+  it('direct chat defaults to an unassociated conversation even when a group session is the only one', () => {
     let store = storeWithGoals()
     // Tutor has only a goal/group session.
     const group = ensureGroupAgentConversation(store, { groupId: 'goal-a', goalId: 'goal-a', agentId: 'tutor' })
     store = group.store
     expect(agentConversations(store, 'tutor')).toHaveLength(1)
 
-    const first = ensurePrivateConversation(store, 'tutor')
+    const first = ensureDirectConversation(store, 'tutor')
     expect(first.created).toBe(true)
     store = first.store
     expect(first.conversationId).not.toBe(group.conversationId)
@@ -136,11 +136,11 @@ describe('group / goal / agent conversation bindings', () => {
     expect(priv.groupId).toBeUndefined()
     expect(roleOfConversation(priv)).toBe('tutor')
 
-    // Re-entering private chat reuses the latest unassociated session; "new" always creates another.
-    const again = ensurePrivateConversation(store, 'tutor')
+    // Re-entering direct chat reuses the latest unassociated session; "new" always creates another.
+    const again = ensureDirectConversation(store, 'tutor')
     expect(again.created).toBe(false)
     expect(again.conversationId).toBe(first.conversationId)
-    const another = createPrivateConversation(store, 'tutor', 1_700_000_001_000)
+    const another = createDirectConversation(store, 'tutor', 1_700_000_001_000)
     expect(another.conversationId).not.toBe(first.conversationId)
     expect(another.conversation.goalId).toBeUndefined()
 
@@ -153,18 +153,18 @@ describe('group / goal / agent conversation bindings', () => {
     expect(agentConversations(examiner.store, 'tutor').map((c) => c.id)).not.toContain(examiner.conversationId)
   })
 
-  it('rendering isolates private and group channels even inside the same shared conversation', () => {
+  it('rendering isolates direct and group channels even inside the same shared conversation', () => {
     const store = storeWithGoals()
     const ensured = ensureGroupAgentConversation(store, { groupId: 'goal-a', goalId: 'goal-a', agentId: 'tutor' })
     const shared = ensured.conversation
     const withChannels = {
       ...shared,
       channels: [
-        { id: 'u1', kind: 'user' as const, direction: 'in' as const, from: { kind: 'user' as const, id: 'u', name: 'User' }, to: { kind: 'role' as const, id: 'tutor', name: 'Tutor' }, text: 'private', ts: 1 },
+        { id: 'u1', kind: 'user' as const, direction: 'in' as const, from: { kind: 'user' as const, id: 'u', name: 'User' }, to: { kind: 'role' as const, id: 'tutor', name: 'Tutor' }, text: 'direct', ts: 1 },
         { id: 'g1', kind: 'group' as const, direction: 'in' as const, from: { kind: 'user' as const, id: 'u', name: 'User' }, to: { kind: 'group' as const, id: 'group', name: 'Group' }, text: 'group', ts: 2, groupId: 'goal-a', goalId: 'goal-a' },
       ],
     }
-    expect(chatChannelsOf(withChannels).map((m) => m.text)).toEqual(['private'])
+    expect(chatChannelsOf(withChannels).map((m) => m.text)).toEqual(['direct'])
   })
 
   it('topology picks the goal of the most recent group chat', () => {
