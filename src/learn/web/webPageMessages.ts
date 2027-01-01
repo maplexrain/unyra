@@ -33,7 +33,7 @@ export function webPageMessageId(scope: string, url: string): string {
  *
  * It must not depend on which page is first / newest, or opening/closing a tab would change the
  * group's key and remount every guest (the surviving pages would reload). Goal id (group) or
- * conversation id (private) identifies the channel; the agent id identifies the card.
+ * conversation id (direct) identifies the channel; the agent id identifies the card.
  */
 export function webTabsMessageIdOf(message: ChannelMessage): string {
   const page = message.web
@@ -256,7 +256,7 @@ export function webPageMessageIdOfTab(tabId: string): string | null {
  *
  * A tab is opened once and then driven by whichever turn happens to be running — a role turn, its
  * work layer, or a run resumed after a handoff. If each of those posted its own card under its own
- * scope, the same page would show up twice (once in the group it came from, once in the private
+ * scope, the same page would show up twice (once in the group it came from, once in the direct
  * chat) and both would look half-alive. So the card is looked up **by tab** and reused.
  *
  * The live registry answers within one app session; the persisted logs answer after a restart,

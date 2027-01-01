@@ -59,7 +59,7 @@ export interface ChatOpsDeps {
   ) => ChatCallResult | Promise<ChatCallResult>
   /**
    * An interactive card has just been appended. The owner registers it with the interactive
-   * runtime (read-only api + pending wait). Called for both private and group channels.
+   * runtime (read-only api + pending wait). Called for both direct and group channels.
    */
   onInteractivePosted?: (message: ChannelMessage) => void
   /**
@@ -119,8 +119,8 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       /*
        * Routing follows the **origin context** (see roleWork/origin): whichever channel woke this
        * turn, reply only to that channel. No longer guessing with 'latest inbound channel' — that was
-       * the root cause of cross-talk (user dispatched in a group, said something private mid-way, and
-       * the delivery was blocked into private chat).
+       * the root cause of cross-talk (user dispatched in a group, said something in direct chat mid-way, and
+       * the delivery was blocked into direct chat).
        */
       const conversation = deps.getConversation(deps.conversationId)
       const origin = activeOriginOf(conversation?.channels)

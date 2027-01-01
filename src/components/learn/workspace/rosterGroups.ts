@@ -19,7 +19,7 @@ export function buildRosterGroups(input: {
   /** Roster members used to resolve sender names in the preview */
   agents: readonly { id: string; name?: string }[]
   activeGroupId: string | null
-  /** True only while the group panel is the visible channel; agent/private chat clears it */
+  /** True only while the group panel is the visible channel; agent/direct chat clears it */
   groupActive: boolean
 }): RosterGroupChat[] {
   const { store, records, messages, agents, activeGroupId, groupActive } = input
@@ -34,6 +34,10 @@ export function buildRosterGroups(input: {
     const groupMessages = messages.filter(
       (m) => m.kind === 'group' && (m.groupId ?? m.goalId) === id,
     )
+    const lastMessageAt = groupMessages.reduce(
+      (latest, m) => (Number.isFinite(m.ts) && m.ts > latest ? m.ts : latest),
+      0,
+    )
     out.push({
       id,
       goalId,
@@ -42,10 +46,12 @@ export function buildRosterGroups(input: {
       name,
       active: groupActive && id === activeGroupId,
       preview: groupPreviewOf(groupMessages, previewAgents),
+      lastMessageAt,
     })
   }
 
-  // Goal-bound groups first, in goal order; the group name always mirrors the goal title.
+  // Goal-bound groups first, in goal order (the final list is sorted by latest message below);
+  // the group name always mirrors the goal title.
   const goalsById = new Map(store.goals.map((goal) => [goal.id, goal]))
   for (const goal of store.goals) {
     const record =
@@ -58,11 +64,15 @@ export function buildRosterGroups(input: {
     push(groupId, goal.id, name, record?.avatar, record?.agentIds)
   }
 
-  // Then independent group chats (and groups whose bound goal no longer exists), insertion order.
+  // Then independent group chats (and groups whose bound goal no longer exists), insertion
+  // order as the tie-breaker when entries share the same latest-message time.
   for (const record of records) {
     if (record.goalId && goalsById.has(record.goalId)) continue
     push(record.id, null, record.name?.trim() || t('Group'), record.avatar, record.agentIds)
   }
 
-  return out
+  // Every entry (goal-bound groups and independent groups alike) is ordered by the latest
+  // message time, newest first. Entries without messages keep their previous relative order
+  // at the end via the stable sort.
+  return out.sort((a, b) => b.lastMessageAt - a.lastMessageAt)
 }

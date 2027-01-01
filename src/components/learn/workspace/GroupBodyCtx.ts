@@ -174,7 +174,7 @@ export interface GroupBodyCtx {
   memoryClearWork: MemoryActionsApi['memoryClearWork']
   agentSettings: AgentSettings
   hasKey: boolean
-  /** Global agent unread count (private replies + group @mentions), shared by the top-bar entry and the chime */
+  /** Global agent unread count (direct replies + group @mentions), shared by the top-bar entry and the chime */
   agentUnread: AgentUnreadSummary
   workflowRows: StartersApi['workflowRows']
   runWorkflowRow: StartersApi['runWorkflowRow']

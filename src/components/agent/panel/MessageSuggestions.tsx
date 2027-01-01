@@ -4,7 +4,7 @@
  * Data comes from `chat.send.suggest`; the copy must be in the user's voice: these are words
  * the user can say next, not a second answer from the agent. Click one → the host fills the
  * box with that line and sends it back along the current channel to the agent that sent the
- * message (shared by the private chat and group chat panels).
+ * message (shared by the direct chat and group chat panels).
  */
 import { CornerDownRight } from 'lucide-react'
 import { t, useLocale } from '../../../i18n'

@@ -210,7 +210,7 @@ describe('Group chat settings', () => {
     cleanup()
   })
 
-  it('roster group entries enlarge the group glyph and add a goal glyph only for goal-bound groups', () => {
+  it('roster group entries show only the group name (no glyph beside the name) and keep the group avatar + goal avatar fallback', () => {
     const onOpenGroup = vi.fn()
     const onOpenGroupSettings = vi.fn()
     const host = document.createElement('div')
@@ -221,8 +221,8 @@ describe('Group chat settings', () => {
         createElement(RosterGroupEntries, {
           variant: 'side',
           groups: [
-            { id: 'g1', goalId: 'goal1', name: '高数学习群', active: false, preview: '' },
-            { id: 'g2', goalId: null, name: '自由讨论组', active: false, preview: '', memberIds: [] },
+            { id: 'g1', goalId: 'goal1', name: '高数学习群', active: false, preview: '', lastMessageAt: 0 },
+            { id: 'g2', goalId: null, name: '自由讨论组', active: false, preview: '', memberIds: [], lastMessageAt: 0 },
           ],
           agents,
           onOpenGroup,
@@ -232,19 +232,17 @@ describe('Group chat settings', () => {
     })
     const goalItem = host.querySelector<HTMLElement>('[data-agent-group][data-group-id="g1"]')
     const freeItem = host.querySelector<HTMLElement>('[data-agent-group][data-group-id="g2"]')
-    const goalChatGlyph = goalItem?.querySelector('[data-group-chat-glyph] svg')
-    expect(goalChatGlyph?.getAttribute('width')).toBe('15')
-    const goalGlyph = goalItem?.querySelector<HTMLElement>('[data-group-goal-glyph]')
-    expect(goalGlyph).not.toBeNull()
-    expect(goalGlyph?.querySelector('svg[data-goal-glyph]')).toBeTruthy()
-    expect(goalGlyph?.nextElementSibling?.textContent).toBe('高数学习群')
+    expect(goalItem?.querySelector('[data-group-chat-glyph]')).toBeNull()
+    expect(goalItem?.querySelector('[data-group-goal-glyph]')).toBeNull()
+    expect(freeItem?.querySelector('[data-group-chat-glyph]')).toBeNull()
     expect(freeItem?.querySelector('[data-group-goal-glyph]')).toBeNull()
-    const freeGlyph = freeItem?.querySelector<HTMLElement>('[data-group-chat-glyph]')
-    expect(freeGlyph?.querySelector('svg')?.getAttribute('width')).toBe('15')
-    expect(freeGlyph?.nextElementSibling?.textContent).toBe('自由讨论组')
-    // Icons inherit the surrounding text color instead of using accent colors.
-    expect(goalItem?.querySelector('[data-group-chat-glyph]')?.className).not.toContain('text-seal')
-    expect(goalGlyph?.className).not.toContain('text-amber')
+    // The group name is the only text in its row (icons were moved to the default section headers).
+    const goalName = [...goalItem!.querySelectorAll('span')].find((el) => el.textContent === '高数学习群')
+    expect(goalName).toBeTruthy()
+    expect(goalName?.previousElementSibling).toBeNull()
+    const freeName = [...freeItem!.querySelectorAll('span')].find((el) => el.textContent === '自由讨论组')
+    expect(freeName).toBeTruthy()
+    expect(freeName?.previousElementSibling).toBeNull()
     // Empty independent group shows the generic Users avatar, not all agents.
     const avatarButton = freeItem?.querySelector<HTMLButtonElement>('[data-group-avatar="g2"]')
     expect(avatarButton).not.toBeNull()
@@ -258,7 +256,7 @@ describe('Group chat settings', () => {
     host.remove()
   })
 
-  it('goal-bound group chats show Resources and Topology buttons in the chat header; independent groups do not', () => {
+  it('goal-bound group chats show Resources / Topology / group settings in the floating side toolbar outside the message list; independent groups do not show goal actions', () => {
     const onToggleExplorer = vi.fn()
     const onOpenTopology = vi.fn()
     const goal = renderPanel({
@@ -270,34 +268,40 @@ describe('Group chat settings', () => {
         onOpenTopology,
       },
     })
-    const actions = goal.host.querySelector<HTMLElement>('[data-group-goal-actions]')
+    const actions = goal.host.querySelector<HTMLElement>('[data-chat-side-toolbar]')
     expect(actions).not.toBeNull()
+    expect(actions?.closest('[data-group-chat-header]')).toBeNull()
     const resources = actions?.querySelector<HTMLButtonElement>('[data-group-goal-action="resources"]')
     const topology = actions?.querySelector<HTMLButtonElement>('[data-group-goal-action="topology"]')
+    const settings = actions?.querySelector<HTMLButtonElement>('[data-group-settings-button]')
     expect(resources?.textContent).toBe('')
     expect(topology?.textContent).toBe('')
     expect(resources?.getAttribute('title')).toContain('Alt+R')
     expect(resources?.getAttribute('aria-label')).toBe('资源')
     expect(topology?.getAttribute('aria-label')).toBe('拓扑图')
+    expect(topology?.nextElementSibling).toBe(settings)
+    expect(settings?.getAttribute('aria-label')).toBe('群聊设置')
     expect(resources?.className).toContain('h-9')
     expect(resources?.className).toContain('w-9')
+    expect(resources?.className).toContain('rounded-full')
     expect(topology?.className).toContain('h-9')
     expect(topology?.className).toContain('w-9')
-    expect(goal.host.querySelector('[data-group-settings-button]')?.className).toContain('h-10')
+    expect(settings?.className).toContain('h-9')
+    expect(settings?.className).toContain('w-9')
+    expect(goal.host.querySelector('[data-group-chat-header] [data-group-settings-button]')).toBeNull()
     const goalTitle = goal.host.querySelector<HTMLElement>('[data-group-title-name]')
     expect(goalTitle?.textContent).toBe('高数学习群')
     expect(goal.host.querySelector('[data-edit-glyph]')).toBeNull()
     expect(goal.host.querySelector('[data-group-title-name]')?.tagName).toBe('SPAN')
-    // Resources / Topology now sit immediately after the title, while settings stays at the header end.
-    expect(goalTitle?.nextElementSibling).toBe(actions)
-    const settingsButton = goal.host.querySelector('[data-group-goal-actions]')?.parentElement?.parentElement?.querySelector('[data-group-settings-button]')
-    expect(settingsButton).not.toBeNull()
-    const settingsPanel = goal.host.querySelector<HTMLElement>('[data-group-settings-panel]')
-    expect(settingsPanel?.className).not.toContain('shadow-')
+    // Resources / Topology / Settings no longer sit in the header; the title has no action sibling.
+    expect(goalTitle?.nextElementSibling).toBeNull()
+    expect(goal.host.querySelector('[data-group-chat-header] [data-group-goal-action]')).toBeNull()
     act(() => resources!.click())
     expect(onToggleExplorer).toHaveBeenCalledTimes(1)
     act(() => topology!.click())
     expect(onOpenTopology).toHaveBeenCalledWith('goal1')
+    act(() => settings!.click())
+    expect(goal.host.querySelector('[data-group-settings-drawer]')?.getAttribute('data-state')).toBe('open')
     goal.cleanup()
 
     const independent = renderPanel({
@@ -309,7 +313,9 @@ describe('Group chat settings', () => {
         onOpenTopology,
       },
     })
-    expect(independent.host.querySelector('[data-group-goal-actions]')).toBeNull()
+    const independentActions = independent.host.querySelector<HTMLElement>('[data-chat-side-toolbar]')
+    expect(independentActions?.querySelector('[data-group-goal-action]')).toBeNull()
+    expect(independentActions?.querySelector('[data-group-settings-button]')).not.toBeNull()
     independent.cleanup()
   })
 })

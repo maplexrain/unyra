@@ -42,7 +42,7 @@ export function nodeApiGroupSpec(): { intro: string; usage: string; example: str
 ${table}
 
 Rules:
-- Claim before writing: \`node.claim(id)\` → write → \`node.release(id)\`. A claim is exclusive: while another agent holds it, reads and writes return \`NODE_CLAIMED\` with the holder's name; ask that agent in private chat instead of retrying. Reads never claim. System buttons (canvas "generate content", concept child doc, outline/classroom/superdoc dispatch) pre-claim with \`claimMode:"system"\` for the dispatched agent — write directly, do not re-claim, but always release when done.
+- Claim before writing: \`node.claim(id)\` → write → \`node.release(id)\`. A claim is exclusive: while another agent holds it, reads and writes return \`NODE_CLAIMED\` with the holder's name; ask that agent in direct chat instead of retrying. Reads never claim. System buttons (canvas "generate content", concept child doc, outline/classroom/superdoc dispatch) pre-claim with \`claimMode:"system"\` for the dispatched agent — write directly, do not re-claim, but always release when done.
 - tags is a generic field: every type can carry a string array (e.g. ['math', 'review']); written by create / update({ tags }), cleared by update({ tags: [] }); node.search matches title, body, and tags together.
 - Chapters attach directly to the parent doc: a chapter doc sets \`doc.parentId = parent doc id\` to become a child doc; all hierarchy is expressed with doc child documents.
 - Sibling order is not an edge: creation order and canvas layout express learning order; never use \`node.link\` to chain sibling chapters sequentially (chapter 0 → chapter 1) — only explicit cross-branch prerequisites get edges.

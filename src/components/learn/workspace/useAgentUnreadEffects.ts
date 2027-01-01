@@ -2,7 +2,7 @@
  * The two side effects of agent unread: tray red dot and notification sound.
  *
  * The sound plays only when 'the agent page is not in the foreground'; a group chat enters the
- * unread summary only when it @-mentions the user, so private / group chats are not
+ * unread summary only when it @-mentions the user, so direct / group chats are not
  * distinguished here. First mount only records a baseline; it does not replay historical
  * unread from before startup.
  */

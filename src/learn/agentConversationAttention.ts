@@ -2,7 +2,7 @@
  * Cross-layer signal for "opening a given conversation of a given agent".
  *
  * The top-bar unread entry lives in GroupBody, but closing the group chat page and switching
- * to private chat is done by AgentSlot; the two are not in the same subtree, and the agent
+ * to direct chat is done by AgentSlot; the two are not in the same subtree, and the agent
  * page may not be mounted yet when clicked. A pending request + subscription separates
  * "land on the tab" from "which conversation is selected inside the tab", so a freshly
  * mounted AgentSlot does not default back to group chat.

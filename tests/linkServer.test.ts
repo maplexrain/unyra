@@ -312,7 +312,7 @@ describe('LAN link 配对与令牌鉴权', () => {
     const sendRes = await fetch(`${base}/api/link/chats/send`, {
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatId: 'private:cv:tutor:g1', text: '你好', roleId: 'tutor', goalId: 'g1' }),
+      body: JSON.stringify({ chatId: 'direct:cv:tutor:g1', text: '你好', roleId: 'tutor', goalId: 'g1' }),
     })
     expect(sendRes.status).toBe(200)
     const sent = (await sendRes.json()) as { ok: boolean; chatId: string; ts: number }
@@ -320,7 +320,7 @@ describe('LAN link 配对与令牌鉴权', () => {
     expect(sent.ts).toBe(222)
     expect(calls[calls.length - 1]).toEqual({
       method: 'sendMessage',
-      params: { chatId: 'private:cv:tutor:g1', text: '你好', roleId: 'tutor', goalId: 'g1' },
+      params: { chatId: 'direct:cv:tutor:g1', text: '你好', roleId: 'tutor', goalId: 'g1' },
     })
 
     const failRes = await fetch(`${base}/api/link/chats/send`, {

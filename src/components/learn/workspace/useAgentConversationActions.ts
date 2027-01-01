@@ -1,11 +1,11 @@
 /**
  * Conversation-centric actions for the agent roster / session switcher.
  *
- * Private chat can open any conversation owned by an agent (unassociated private, goal-bound,
+ * Direct chat can open any conversation owned by an agent (unassociated direct, goal-bound,
  * or group-bound) as a `conv` tab; selecting an agent defaults to its latest unassociated
- * private conversation, creating one when none exists (never auto-picking a group conversation).
- * Opening a group chat session from the private-chat switcher opens that group's conversation
- * context in the current private chat (the message channel stays private).
+ * direct conversation, creating one when none exists (never auto-picking a group conversation).
+ * Opening a group chat session from the direct-chat switcher opens that group's conversation
+ * context in the current direct chat (the message channel remains the user channel).
  */
 import { useCallback } from 'react'
 import type { LearnStore } from '../../../learn/types'
@@ -15,14 +15,14 @@ import { withAgentTabs, upsertAgentTab } from '../../../learn/agentTabs'
 import { conversationById } from '../../../learn/v4/view'
 import {
   ensureGroupAgentConversation,
-  ensurePrivateConversation,
+  ensureDirectConversation,
   roleConversationsOfGoal,
 } from '../../../learn/roleWork/roles'
 import {
-  activatePrivateConversation,
-  deletePrivateConversationSession,
-  openPrivateConversationOrCreate,
-} from './privateConversationSession'
+  activateDirectConversation,
+  deleteDirectConversationSession,
+  openDirectConversationOrCreate,
+} from './directConversationSession'
 
 function withActiveConvTab(store: LearnStore, conversationId: string): LearnStore {
   const t0 = upsertAgentTab(
@@ -50,47 +50,47 @@ export function useAgentConversationActions({
     [getLatest, set],
   )
 
-  /** New private chat: reuse this agent's existing empty private chat instead of stacking duplicates. */
-  const newPrivateConversation = useCallback(
+  /** New direct chat: reuse this agent's existing empty direct chat instead of stacking duplicates. */
+  const newDirectConversation = useCallback(
     (agentId: AgentProfileId) => {
       const s = getLatest()
-      const opened = openPrivateConversationOrCreate(s, agentId)
-      set(activatePrivateConversation(opened.store, opened.conversationId))
+      const opened = openDirectConversationOrCreate(s, agentId)
+      set(activateDirectConversation(opened.store, opened.conversationId))
       return opened.conversationId
     },
     [getLatest, set],
   )
 
-  /** Remove a private session item from the switcher; switches to another private chat when available. */
-  const deletePrivateConversation = useCallback(
+  /** Remove a direct session item from the switcher; switches to another direct chat when available. */
+  const deleteDirectConversation = useCallback(
     (conversationId: string) => {
       const s = getLatest()
-      const removed = deletePrivateConversationSession(s, conversationId)
+      const removed = deleteDirectConversationSession(s, conversationId)
       if (removed.deleted) set(removed.store)
     },
     [getLatest, set],
   )
 
   /**
-   * Open a group chat's conversation context inside the current private chat: ensure this
+   * Open a group chat's conversation context inside the current direct chat: ensure this
    * agent's group-bound conversation and activate it as a `conv` tab. The composer keeps sending
-   * through the private (user) channel into that context; it never opens the group message channel.
+   * through the direct (user) channel into that context; it never opens the group message channel.
    */
   const openGroupConversation = useCallback(
     (agentId: AgentProfileId, groupId: string, goalId: string | null) => {
       const s = getLatest()
       const ensured = ensureGroupAgentConversation(s, { groupId, goalId: goalId ?? null, agentId })
-      set(activatePrivateConversation(ensured.store, ensured.conversationId))
+      set(activateDirectConversation(ensured.store, ensured.conversationId))
       return ensured.conversationId
     },
     [getLatest, set],
   )
 
-  /** Private-chat default entry for an agent: reuse latest unassociated conversation, else create one. */
-  const openAgentPrivate = useCallback(
+  /** Direct-chat default entry for an agent: reuse latest unassociated conversation, else create one. */
+  const openAgentDirect = useCallback(
     (agentId: AgentProfileId) => {
       const s = getLatest()
-      const ensured = ensurePrivateConversation(s, agentId)
+      const ensured = ensureDirectConversation(s, agentId)
       set(withActiveConvTab(ensured.store, ensured.conversationId))
       return ensured.conversationId
     },
@@ -99,7 +99,7 @@ export function useAgentConversationActions({
 
   /**
    * Roster click routing: in goal-scoped pages a legacy goal role chat (not group-bound) still
-   * opens in one click; otherwise/always for group-only sessions, private default wins.
+   * opens in one click; otherwise/always for group-only sessions, direct default wins.
    */
   const selectAgent = useCallback(
     (
@@ -114,17 +114,17 @@ export function useAgentConversationActions({
           return
         }
       }
-      openAgentPrivate(agentId)
+      openAgentDirect(agentId)
     },
-    [getLatest, openAgentPrivate],
+    [getLatest, openAgentDirect],
   )
 
   return {
     openConversation,
     openGroupConversation,
-    newPrivateConversation,
-    deletePrivateConversation,
-    openAgentPrivate,
+    newDirectConversation,
+    deleteDirectConversation,
+    openAgentDirect,
     selectAgent,
   }
 }

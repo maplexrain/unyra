@@ -12,10 +12,11 @@
  * hooks (avatar settings entry, unread badge, pin, context menu) keep working.
  */
 import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Pin } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Pin } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { t } from '../../../i18n'
 import { AgentAvatarGlyph } from './AgentAvatarGlyph'
+import { GoalGlyph, GroupChatGlyph } from './GroupChatGlyphs'
 import type { GroupAvatarAgent } from './GroupAvatarStack'
 import { RosterGroupEntries } from './RosterGroupEntries'
 import type { RosterGroupChat } from './rosterGroupTypes'
@@ -27,6 +28,8 @@ export interface RosterAgentItem {
   label: string
   subtitle: string
   timeLabel: string
+  /** Latest message/activity timestamp used to order agents inside the roster */
+  lastMessageAt: number
   count?: number
   unread: number
   avatarId?: string
@@ -41,12 +44,15 @@ export interface RosterAgentItem {
 function SectionHeader({
   title,
   count,
+  icon,
   expanded,
   onToggle,
   onContextMenu,
 }: {
   title: string
   count: number
+  /** Built-in section glyph (user-created groups have none) */
+  icon?: ReactNode
   expanded: boolean
   onToggle: () => void
   onContextMenu?: (e: ReactMouseEvent<HTMLButtonElement>) => void
@@ -70,6 +76,11 @@ function SectionHeader({
       ) : (
         <ChevronRight size={11} className="shrink-0" />
       )}
+      {icon ? (
+        <span data-agent-section-icon className="flex shrink-0 items-center justify-center">
+          {icon}
+        </span>
+      ) : null}
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <span className="rounded-full bg-line/50 px-1.5 py-0.5 text-[9.5px] font-medium tabular-nums leading-none">
         {count}
@@ -322,8 +333,12 @@ export function RosterSideSections({
     })
   }
   const isExpanded = (key: string) => !collapsed.has(key)
-  const independentGroups = groups.filter((group) => !group.goalId)
-  const goalGroups = groups.filter((group) => group.goalId)
+  const independentGroups = groups
+    .filter((group) => !group.goalId)
+    .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
+  const goalGroups = groups
+    .filter((group) => group.goalId)
+    .sort((a, b) => b.lastMessageAt - a.lastMessageAt)
   const customAgents = new Map<string, RosterAgentItem[]>(grouping.groups.map((group) => [group.id, []]))
   const defaultAgents: RosterAgentItem[] = []
   for (const agent of agents) {
@@ -362,6 +377,7 @@ export function RosterSideSections({
           <SectionHeader
             title={t('Group chats')}
             count={independentGroups.length}
+            icon={<GroupChatGlyph size={13} />}
             expanded={isExpanded('chat')}
             onToggle={() => toggleSection('chat')}
           />
@@ -387,6 +403,7 @@ export function RosterSideSections({
           <SectionHeader
             title={t('Goals')}
             count={goalGroups.length}
+            icon={<GoalGlyph size={13} />}
             expanded={isExpanded('goal')}
             onToggle={() => toggleSection('goal')}
           />
@@ -411,6 +428,7 @@ export function RosterSideSections({
         <SectionHeader
           title={t('Agents')}
           count={defaultAgents.length}
+          icon={<Bot size={13} />}
           expanded={isExpanded('agents')}
           onToggle={() => toggleSection('agents')}
         />

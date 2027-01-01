@@ -45,7 +45,7 @@ export interface ComposerProps {
   onAttach: () => void
   /** "+" menu: compact the current conversation (available when agent is idle) */
   onCompact: () => void
-  /** "+" menu → Conversations submenu: private chat session switcher */
+  /** "+" menu → Conversations submenu: direct chat session switcher */
   sessionMenu?: SessionMenu
   /** agent / work busy, compact entry grayed out */
   compactDisabled?: boolean
@@ -332,7 +332,7 @@ export function Composer(props: ComposerProps) {
       <QueuedMessages items={queue} onDrop={onQueueDrop} onSendNow={onQueueSendNow} />
       <div
         ref={cardRef}
-        data-private-composer
+        data-direct-composer
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}

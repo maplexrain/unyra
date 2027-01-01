@@ -28,7 +28,7 @@ export function openTeamPage(
   else deps.openTab({ kind: 'agentTeam' })
 }
 
-/** Click a person in unread: open the goal's team page if the current slot has none, then land the matching private/group message in place */
+/** Click a person in unread: open the goal's team page if the current slot has none, then land the matching direct/group message in place */
 export function openUnreadEntry(entry: AgentUnreadEntry, deps: UnreadEntryNavigationDeps): void {
   const target = entry.target
   if (!target) {
@@ -42,7 +42,7 @@ export function openUnreadEntry(entry: AgentUnreadEntry, deps: UnreadEntryNaviga
     return
   }
 
-  // Private chat: land on the matching agent page first, then let AgentSlot switch from group chat / other view to this conversation
+  // Direct chat: land on the matching agent page first, then let AgentSlot switch from group chat / other view to this conversation
   const teamTab = deps.tabs?.find(
     (tab) => tab.ref.kind === 'agentTeam' && tab.ref.goalId === target.goalId,
   )

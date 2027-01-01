@@ -318,6 +318,7 @@ const dict: Record<string, string> = {
   'Thinking': '思考过程',
   'Back to the latest message (resume auto-scroll)': '回到最新消息（恢复自动滚动）',
   'Back to the latest message ({0} new)': '回到最新消息（{0} 条新消息）',
+  'Already at the latest message': '已经在最新消息处',
   'Message actions': '消息操作',
   'Message copied': '已复制消息',
 
@@ -621,9 +622,9 @@ const dict: Record<string, string> = {
   'Scan to sponsor': '扫码赞赏',
   /* ---------- Agent session switcher & independent group chats ---------- */
   'Group chat': '群聊',
-  'Private chat': '私聊',
+  'Direct chat': '私聊',
   'Conversations': '会话',
-  'Switch private chat session': '切换私聊会话',
+  'Switch direct chat session': '切换私聊会话',
   'No conversations yet': '暂无会话',
   /* ---------- Top-left session switcher & roster grouping ---------- */
   'Switch session': '切换会话',
@@ -640,8 +641,8 @@ const dict: Record<string, string> = {
   'No agents in this group': '该分组暂无智能体',
   'Collapse group': '折叠分组',
   'Expand group': '展开分组',
-  'Delete private chat': '删除私聊',
-  'Empty private chats cannot be deleted': '空私聊无法删除',
+  'Delete direct chat': '删除私聊',
+  'Empty direct chats cannot be deleted': '空私聊无法删除',
   /* ---------- Group chat settings sidebar ---------- */
   'Group settings': '群聊设置',
   'Close group settings': '关闭群聊设置',
@@ -649,7 +650,6 @@ const dict: Record<string, string> = {
   'No members yet': '暂无成员',
   'New group chat': '新建群聊',
   'Group chat created': '群聊已创建',
-  'Goal group chat': '目标群聊',
   'Create goal': '创建目标',
   'Create group': '创建群聊',
   'Open group settings': '打开群聊设置',

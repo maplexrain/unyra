@@ -146,7 +146,7 @@ export const MessageRow = memo(function MessageRow({
               }
             >
               <Parts parts={m.parts} prelude={prelude} onResumeNotice={onResumeNotice} />
-              {/* Images / videos embedded at the bubble's inner bottom, same grid as group chat and private chat */}
+              {/* Images / videos embedded at the bubble's inner bottom, same grid as group chat and direct chat */}
               <MessageMediaGrid images={m.images} files={m.files} />
             </div>
           ) : null}
@@ -719,39 +719,58 @@ export function InjectBlock({ item }: { item: InjectItem }) {
 }
 
 /**
- * 'Back to latest': after detaching from auto-scroll it floats at the list's bottom-right;
- * clicking smoothly scrolls to the bottom and restores follow.
+ * 'Back to latest': it always sits in the floating side toolbar outside the message list's
+ * right edge; clicking smoothly scrolls to the bottom and restores follow.
  *
  * Dark round button + down arrow: it is a 'move down' action; an arrow reads clearer than a
  * boomerang. When `unread > 0` a number badge sits on top — while scrolling up, the new
- * arrivals below must be visible. When pinned to the bottom the caller does not render it, so
- * the badge appears only when truly away from the bottom.
+ * arrivals below must be visible. While already pinned to the bottom the button stays visible
+ * but is disabled and greyed out; the badge appears only when truly away from the bottom.
  *
- * Position comes from the caller (`className`): private chat must avoid the rightmost message
- * locate rail (right-8); group chat has no rail, hugging the right edge (right-4) is fine.
+ * `variant='floating'` keeps the legacy standalone positioning API (still used by tests/callers);
+ * `variant='capsule'` renders borderless inside the side toolbar's capsule.
  */
 export function FollowLatestButton({
   onClick,
   unread = 0,
+  disabled = false,
   className = '',
+  variant = 'floating',
 }: {
   onClick: () => void
   /** Count of messages below not yet read; 0 = no badge */
   unread?: number
+  /** Already at the bottom: keep the button visible but non-interactive and greyed out */
+  disabled?: boolean
   /** Locate and spacing (absolute / bottom / right composed by the caller) */
   className?: string
+  variant?: 'floating' | 'capsule'
 }) {
   const badge = unread > 99 ? '99+' : String(unread)
-  const label = unread > 0 ? t('Back to the latest message ({0} new)', unread) : t('Back to the latest message (resume auto-scroll)')
+  const label = disabled
+    ? t('Already at the latest message')
+    : unread > 0
+      ? t('Back to the latest message ({0} new)', unread)
+      : t('Back to the latest message (resume auto-scroll)')
   return (
     <button
       type="button"
       data-follow-latest
-      onClick={onClick}
+      disabled={disabled}
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onClick}
       title={label}
       aria-label={label}
       className={
-        'moji-in-soft absolute z-20 flex h-10 w-10 items-center justify-center rounded-full bg-ink-strong text-paper shadow-[0_8px_24px_rgba(31,27,23,0.28)] transition hover:bg-ink active:scale-95 ' +
+        (variant === 'capsule'
+          ? 'moji-in-soft relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ' +
+            (disabled
+              ? 'cursor-default bg-line/45 text-ink-faint '
+              : 'bg-ink-strong text-paper shadow-none hover:bg-ink active:scale-95 ')
+          : 'moji-in-soft absolute z-20 flex h-10 w-10 items-center justify-center rounded-full transition ' +
+            (disabled
+              ? 'cursor-default bg-line/45 text-ink-faint '
+              : 'bg-ink-strong text-paper shadow-[0_8px_24px_rgba(31,27,23,0.28)] hover:bg-ink active:scale-95 ')) +
         className
       }
     >
@@ -769,7 +788,7 @@ export function FollowLatestButton({
         <path d="M12 5v13" />
         <path d="m6.5 12.5 5.5 5.5 5.5-5.5" />
       </svg>
-      {unread > 0 ? (
+      {!disabled && unread > 0 ? (
         <span
           data-unread-badge
           className="absolute -top-2 left-1/2 min-w-[18px] -translate-x-1/2 rounded-full bg-teal-500 px-1 py-[1px] text-center text-[10px] font-semibold leading-[13px] text-white shadow-sm"

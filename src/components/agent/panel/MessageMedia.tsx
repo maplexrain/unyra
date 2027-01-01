@@ -1,7 +1,7 @@
 /**
  * Image / video grid at the inner bottom of a bubble (Telegram-style layout).
  *
- * - Image bytes are read by reference (useImageUrl; same cache and skeleton as the private
+ * - Image bytes are read by reference (useImageUrl; same cache and skeleton as the direct
  *   chat bubble). Clicking one opens the photo lightbox.
  * - Video bytes are **streamed**: `<video src>` points at `moji-media://` and the main process
  *   answers with Range responses (a recording is hundreds of MB; see shared/media-stream).

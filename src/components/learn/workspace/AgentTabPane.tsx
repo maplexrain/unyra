@@ -59,7 +59,7 @@ export const AgentTabPane = memo(function AgentTabPane({
   /*
    * Keepalive tabs stay mounted after their first activation, but mounting every hidden pane on
    * initial page mount is expensive: opening a goal's group chat also mounted each of that goal's
-   * private agent conversations behind `hidden` (hundreds of MarkdownView / message rows). Defer
+   * direct agent conversations behind `hidden` (hundreds of MarkdownView / message rows). Defer
    * those panels until they are actually shown once; later switches still keep their state.
    */
   const [mounted, setMounted] = useState(panelProps.active)

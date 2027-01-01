@@ -250,13 +250,15 @@ export function AgentRosterSidebar({
       // If the user wrote a bio, show it first; the mentor falls back to the current goal, other voices to the registry's one-line duty
       const idleSubtitle = bio || (id === 'tutor' ? activeGoalTitle || t(meta.blurb) : t(meta.blurb))
       const activityText = st.activity?.text?.trim()
+      const lastMessageAt = st.activity?.at ?? st.lastTime ?? 0
       return {
         id,
         label: agentNames?.[id]?.trim() || t(DEFAULT_AGENT_NAME[id]),
         subtitle: st.hasAsk
           ? t('Waiting for confirmation')
           : activityText || (st.running ? t('Running…') : st.preview || idleSubtitle),
-        timeLabel: formatConversationTime(st.activity?.at ?? st.lastTime ?? 0),
+        timeLabel: formatConversationTime(lastMessageAt),
+        lastMessageAt,
         count: st.count,
         unread: Math.max(0, st.unread ?? 0),
         avatarId: agentAvatars?.[id],
@@ -275,13 +277,15 @@ export function AgentRosterSidebar({
       if (AGENT_ROSTER_ORDER.includes(id)) continue
       const st = statsOf(id)
       const activityText = st.activity?.text?.trim()
+      const lastMessageAt = st.activity?.at ?? st.lastTime ?? 0
       raw.push({
         id,
         label: agentNames?.[id]?.trim() || agent.name,
         subtitle: st.hasAsk
           ? t('Waiting for confirmation')
           : activityText || (st.running ? t('Running…') : st.preview || agent.bio || t('External agent')),
-        timeLabel: formatConversationTime(st.activity?.at ?? st.lastTime ?? 0),
+        timeLabel: formatConversationTime(lastMessageAt),
+        lastMessageAt,
         count: st.count,
         unread: Math.max(0, st.unread ?? 0),
         avatarId: agentAvatars?.[id],
@@ -293,7 +297,7 @@ export function AgentRosterSidebar({
         hasAsk: st.hasAsk,
       })
     }
-    return sortAgentsByPinAndOrder(raw, pinnedAgents)
+    return sortAgentsByPinAndOrder(raw, pinnedAgents, (item) => item.lastMessageAt)
   }, [activeGoalTitle, agentAvatars, agentNames, agentBios, pinnedAgents, statsOf, externalAgents, locale])
 
   /**

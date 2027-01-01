@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * A hidden agent pane is kept alive after it has been shown once, but it must not mount a whole
- * private conversation behind `hidden` on first page load: opening a goal's group chat mounts the
+ * direct conversation behind `hidden` on first page load: opening a goal's group chat mounts the
  * AgentSlot with every scoped pane inactive, and rendering all of them was the main cost of
  * switching target group chats.
  */

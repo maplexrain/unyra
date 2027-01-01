@@ -15,8 +15,12 @@
 
 import type { LearnStore, MemoryItem, RelayBook } from '../types'
 import { emptyMemoryStore, LEGACY_MEMORY_AGENT } from '../memory'
+import { isSafeAgentId } from '../../agent/agentPaths'
 import { normalizeRelayBook } from '../../lib/relayStore'
+import { roleOfConversation } from '../roleWork/roles'
 import {
+  AGENTS_DIR,
+  agentChatPath,
   goalChatPath,
   goalMethodPath,
   goalMindPath,
@@ -71,6 +75,53 @@ export function goalSidecarTexts(store: LearnStore, goalId: string): Map<string,
   return files
 }
 
+/**
+ * Goal-less conversations (unassociated direct chats and independent group chats) live in
+ * their owning agent's own `agents/{agentId}/chat.json`: no `goals/{id}/chat.json` can own
+ * them, and dropping them made direct sessions vanish on restart.
+ */
+export function agentConversationSidecars(store: LearnStore): Map<string, string> {
+  const files = new Map<string, string>()
+  const byAgent = new Map<string, LearnStore['conversations']>()
+  for (const conv of store.conversations) {
+    if (conv.goalId) continue
+    const agentId = roleOfConversation(conv)
+    if (!isSafeAgentId(agentId)) continue
+    const list = byAgent.get(agentId) ?? []
+    list.push(conv)
+    byAgent.set(agentId, list)
+  }
+  for (const [agentId, conversations] of byAgent) {
+    files.set(agentChatPath(agentId), json({ version: 1, conversations }))
+  }
+  return files
+}
+
+/** Read every agent's conversation sidecar; missing or bad files yield no conversations */
+export async function readAgentConversations(
+  storage: SidecarStorage & { listDir: (rel: string) => Promise<Array<{ name: string; dir: boolean }>> },
+): Promise<LearnStore['conversations']> {
+  const entries = await storage.listDir(AGENTS_DIR)
+  const loaded = await Promise.all(
+    entries
+      .filter((entry) => entry.dir && isSafeAgentId(entry.name))
+      .map((entry) => storage.readJson<{ conversations?: LearnStore['conversations'] }>(agentChatPath(entry.name))),
+  )
+  const conversations: LearnStore['conversations'] = []
+  for (const chat of loaded) {
+    if (Array.isArray(chat?.conversations)) conversations.push(...chat.conversations)
+  }
+  return conversations
+}
+
+/** Merge conversations into the store, deduped by id */
+export function mergeConversations(store: LearnStore, conversations: LearnStore['conversations'] | undefined): LearnStore {
+  if (!conversations?.length) return store
+  const known = new Set(store.conversations.map((c) => c.id))
+  const add = conversations.filter((c) => !known.has(c.id))
+  return add.length ? { ...store, conversations: [...store.conversations, ...add] } : store
+}
+
 /** Read back a goal's three sidecar kinds; a bad file skips just that one copy */
 export async function readGoalSidecars(storage: SidecarStorage, goalId: string): Promise<GoalSidecars> {
   const chat = await storage.readJson<{ conversations?: GoalSidecars['conversations'] }>(goalChatPath(goalId))
@@ -97,12 +148,7 @@ export async function readGoalSidecars(storage: SidecarStorage, goalId: string):
 
 /** Merge sidecar content into the store (conversation deduped by id; everything else replaced wholesale) */
 export function mergeGoalSidecars(store: LearnStore, goalId: string, side: GoalSidecars): LearnStore {
-  let next = store
-  if (side.conversations?.length) {
-    const known = new Set(next.conversations.map((c) => c.id))
-    const add = side.conversations.filter((c) => !known.has(c.id))
-    if (add.length) next = { ...next, conversations: [...next.conversations, ...add] }
-  }
+  let next = mergeConversations(store, side.conversations)
   if (side.workMemory && Object.keys(side.workMemory).length) {
     const memory = next.memory ?? emptyMemoryStore()
     const personal = { ...memory.personal }

@@ -111,7 +111,7 @@ export default function AgentSettingsPanel({
   return (
     <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
       {/* Left navigation bar */}
-      <nav className="flex w-[196px] shrink-0 flex-col gap-1 border-r border-line bg-paper-deep px-3 py-3.5 overflow-y-auto select-none">
+      <nav className="flex w-[280px] shrink-0 flex-col gap-1 border-r border-line bg-paper-deep px-3 py-3.5 overflow-y-auto select-none">
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}
         {/* Tab nav item */}
         <div className="flex flex-col gap-1 pt-1">

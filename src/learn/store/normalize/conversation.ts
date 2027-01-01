@@ -239,7 +239,7 @@ export function normalizeConversation(
   const inferredGoalId = rawGoalId || (nodeId ? goalOfNode(nodeId) : '')
   const goalValid = !!inferredGoalId && goalIds.has(inferredGoalId)
   const groupId = rawGroupId || undefined
-  // Unassociated private conversations carry neither goalId nor groupId and stay valid.
+  // Unassociated direct conversations carry neither goalId nor groupId and stay valid.
   // A legacy conversation pointing at a deleted goal (without a group binding) is dropped as before.
   if (!goalValid && !groupId && inferredGoalId) return null
   const goalId = goalValid ? inferredGoalId : undefined

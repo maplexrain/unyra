@@ -355,16 +355,16 @@ describe('direct conversation tabs (decoupled from goals)', () => {
   })
 
   it('visibleAgentTabs keeps conv tabs visible even when their goal is not the active one', () => {
-    const tabs = [goal('g1'), conv('c-group'), conv('c-private')]
-    const owners: Record<string, string | null> = { 'c-group': 'g2', 'c-private': null }
+    const tabs = [goal('g1'), conv('c-group'), conv('c-direct')]
+    const owners: Record<string, string | null> = { 'c-group': 'g2', 'c-direct': null }
     expect(visibleAgentTabs(tabs, 'g1', (id) => owners[id] ?? null).map(agentTabKey)).toEqual([
       'ga:g1:c1',
       'cv:c-group',
-      'cv:c-private',
+      'cv:c-direct',
     ])
     expect(visibleAgentTabs(tabs, null, (id) => owners[id] ?? null).map(agentTabKey)).toEqual([
       'cv:c-group',
-      'cv:c-private',
+      'cv:c-direct',
     ])
   })
 

@@ -35,6 +35,8 @@ import { clampDocReaderWidth, DOC_READER_DEFAULT_WIDTH, docReaderWidthLimits } f
  */
 const ZEN_WIDTH_KEY = 'moji:zen-width'
 const ZEN_WIDTH_EVENT = 'moji:zen-width'
+/** The two drag lines only surface when the pointer is within this radius of them. */
+const HANDLE_PROXIMITY_PX = 100
 
 function readSavedWidth(): number | null {
   try {
@@ -69,6 +71,8 @@ function measureOf(handle: HTMLElement | null): HTMLElement | null {
 
 export default function ZenResizeHandles() {
   const [dragging, setDragging] = useState(false)
+  const [dragSide, setDragSide] = useState<'left' | 'right' | null>(null)
+  const [nearSides, setNearSides] = useState({ left: false, right: false })
   const [hudWidth, setHudWidth] = useState(DOC_READER_DEFAULT_WIDTH)
   const hudRef = useRef<HTMLSpanElement | null>(null)
   /** Left handle: used only to locate 'which column I belong to'. */
@@ -132,6 +136,7 @@ export default function ZenResizeHandles() {
       minWidth: limits.minWidth,
     }
     setHudWidth(startWidth)
+    setDragSide(side)
     setDragging(true)
   }, [])
 
@@ -192,6 +197,7 @@ export default function ZenResizeHandles() {
       measure?.style.removeProperty('transition')
       dragRef.current = null
       setDragging(false)
+      setDragSide(null)
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }
@@ -210,13 +216,49 @@ export default function ZenResizeHandles() {
     }
   }, [dragging])
 
+  // The resize lines stay hidden until the pointer comes within 100px of either line (circle
+  // distance to the vertical segment); leave/blur hides them again.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onPointerMove = (e: PointerEvent) => {
+      if (dragRef.current) return
+      const measure = measureOf(leftHandleRef.current)
+      if (!measure) return
+      const rect = measure.getBoundingClientRect()
+      const lineY = Math.min(Math.max(e.clientY, rect.top), rect.bottom)
+      const near = (lineX: number) => {
+        const dx = e.clientX - lineX
+        const dy = e.clientY - lineY
+        return dx * dx + dy * dy <= HANDLE_PROXIMITY_PX * HANDLE_PROXIMITY_PX
+      }
+      const next = { left: near(rect.left), right: near(rect.right) }
+      setNearSides((prev) => (prev.left === next.left && prev.right === next.right ? prev : next))
+    }
+    const hide = () => setNearSides((prev) => (prev.left || prev.right ? { left: false, right: false } : prev))
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener('blur', hide)
+    document.documentElement.addEventListener('pointerleave', hide)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('blur', hide)
+      document.documentElement.removeEventListener('pointerleave', hide)
+    }
+  }, [])
+
+  const showLeft = nearSides.left || dragSide === 'left'
+  const showRight = nearSides.right || dragSide === 'right'
+
   return (
     <>
-      {/* Left draggable dashed handle */}
+      {/* Left draggable dashed handle: hidden until the pointer approaches it */}
       <div
         ref={leftHandleRef}
+        data-zen-resize-handle="left"
         onPointerDown={(e) => onPointerDown(e, 'left')}
-        className="zen-resize-handle group/zen-l absolute -left-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
+        className={
+          'zen-resize-handle group/zen-l absolute -left-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center transition-opacity duration-150 ' +
+          (showLeft ? 'opacity-100' : 'opacity-0')
+        }
         title={t('Drag to adjust reading width (mirrored)')}
       >
         <div
@@ -226,10 +268,14 @@ export default function ZenResizeHandles() {
         />
       </div>
 
-      {/* Right draggable dashed handle */}
+      {/* Right draggable dashed handle: hidden until the pointer approaches it */}
       <div
+        data-zen-resize-handle="right"
         onPointerDown={(e) => onPointerDown(e, 'right')}
-        className="zen-resize-handle group/zen-r absolute -right-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
+        className={
+          'zen-resize-handle group/zen-r absolute -right-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center transition-opacity duration-150 ' +
+          (showRight ? 'opacity-100' : 'opacity-0')
+        }
         title={t('Drag to adjust reading width (mirrored)')}
       >
         <div

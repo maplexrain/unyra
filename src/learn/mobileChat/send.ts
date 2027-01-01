@@ -1,7 +1,7 @@
 /**
  * Send user messages from the mobile app into the desktop agent runtime.
  *
- * The desktop remains the runtime: private chat goes through the global role-work dispatcher
+ * The desktop remains the runtime: direct chat goes through the global role-work dispatcher
  * (same ledger + runTurn path as the desktop input box), group chat mirrors the desktop group
  * bridge (persist to group feed, @ mention routes directly, otherwise triage by the desktop AI).
  */
@@ -190,7 +190,7 @@ async function sendGroupMessage(text: string, goalId: string, rawUploads?: unkno
   return { ok: true, ts: now }
 }
 
-async function sendPrivateMessage(
+async function sendDirectMessage(
   conversationId: string,
   text: string,
   opts?: { roleId?: string; goalId?: string; uploads?: unknown },
@@ -246,7 +246,7 @@ async function sendPrivateMessage(
     return next
   })
   if (!updated || !holder.convId) {
-    return { ok: false, error: t('Desktop could not find this private chat — refresh the chat list and try again') }
+    return { ok: false, error: t('Desktop could not find this direct chat — refresh the chat list and try again') }
   }
   if (holder.created) {
     // Let the live store commit before the dispatcher reads getLatest() to append the envelope.
@@ -304,7 +304,7 @@ export async function sendMobileMessage(params: {
   if (!parsed) return { ok: false, error: t('Unknown chat') }
   const text = typeof params.text === 'string' ? params.text : ''
   if (parsed.kind === 'group') return await sendGroupMessage(text, parsed.goalId, params.uploads)
-  return await sendPrivateMessage(parsed.conversationId, text, {
+  return await sendDirectMessage(parsed.conversationId, text, {
     roleId: typeof params.roleId === 'string' ? params.roleId : undefined,
     goalId: typeof params.goalId === 'string' ? params.goalId : undefined,
     uploads: params.uploads,

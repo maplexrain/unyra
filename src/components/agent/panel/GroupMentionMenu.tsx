@@ -5,7 +5,7 @@
  * keyboard selection; this component only highlights by pickIndex and calls back, to keep the
  * main file from growing further (file size gate).
  *
- * The picker itself is **portaled to `document.body` and `fixed`**, the same shape the private
+ * The picker itself is **portaled to `document.body` and `fixed`**, the same shape the direct
  * chat's overlays use (ModelPicker / StrategyPicker / PlusMenu): the composer column carries
  * `.chat-composer-clip { overflow: hidden }`, so an absolutely positioned panel growing upward
  * gets clipped there. It anchors on the composer box passed in via `anchor`.

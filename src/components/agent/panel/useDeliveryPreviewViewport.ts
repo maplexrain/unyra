@@ -31,9 +31,8 @@ function previewOf(root: HTMLElement): HTMLElement | null {
 /**
  * Scroll this element to the vertical center of the message list it lives in.
  *
- * A preview taller than the list has no meaningful center (half of it would sit outside the
- * viewport either way), so in that case its top edge is aligned instead — the reader sees the head
- * bar and the beginning of the content, then scrolls inside.
+ * A preview that fills the list height has no room to center: its top and bottom edges have to
+ * line up flush with the viewport edges instead.
  */
 export function centerPreviewInList(el: HTMLElement | null): void {
   centerElementInList(el)
@@ -41,8 +40,8 @@ export function centerPreviewInList(el: HTMLElement | null): void {
 
 /**
  * Put the preview card's top edge at the top of the message list after its inline reveal finishes
- * expanding. The message intro sits above the card and can scroll away; the preview itself should
- * start flush with the list viewport, not stay centered with a strip of empty space above it.
+ * expanding. The card is sized to the list viewport height (see the `--delivery-preview-viewport-h`
+ * variable written below), so aligning its top edge makes the bottom edge land flush too.
  */
 export function alignPreviewTopInList(el: HTMLElement | null): void {
   const scroller = el?.closest<HTMLElement>('[data-message-scroll]')
@@ -68,9 +67,9 @@ function centerElementInList(el: HTMLElement | null): void {
   const view = scroller.getBoundingClientRect()
   const box = el.getBoundingClientRect()
   if (view.height <= 4 || box.height <= 1) return
-  const tall = box.height >= view.height
+  const tall = box.height >= view.height - 1
   const offset = tall
-    ? box.top - view.top - 12
+    ? box.top - view.top
     : box.top - view.top - (view.height - box.height) / 2
   const top = Math.max(0, scroller.scrollTop + offset)
   try {
@@ -120,6 +119,29 @@ export function useDeliveryPreviewViewport(
     }
   }, [active, previewKey, rootRef, onOutOfView])
 
+  /**
+   * Size the preview card to the message-list viewport height. While a preview is open the
+   * composer folds away, so the viewport height is the panel's full remaining height; tracking it
+   * with a ResizeObserver keeps the card full-height through the composer transition and resizes.
+   */
+  useEffect(() => {
+    if (!active || !previewKey) return
+    const root = rootRef.current
+    if (!root) return
+    const scrollEl = root.closest<HTMLElement>('[data-message-scroll]')
+    if (!scrollEl) return
+    const sync = () => {
+      const view = scrollEl.getBoundingClientRect()
+      const height = view.height > 0 ? view.height : scrollEl.clientHeight
+      if (height > 0) scrollEl.style.setProperty('--delivery-preview-viewport-h', `${height}px`)
+    }
+    sync()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(sync)
+    ro.observe(scrollEl)
+    return () => ro.disconnect()
+  }, [active, previewKey, rootRef])
+
   /*
    * One framing per opening, strictly after the reveal's 320ms transition. `transitionend` gives
    * the exact end; the timer is a fallback for reduced-motion / interrupted transitions.
@@ -132,10 +154,15 @@ export function useDeliveryPreviewViewport(
     if (!reveal || reveal.getAttribute('data-open') === '1') return
 
     let done = false
+    let followUpFrame = 0
+    const applyFrame = () => alignPreviewTopInList(previewOf(root) ?? root)
     const framePreview = () => {
       if (done) return
       done = true
-      alignPreviewTopInList(previewOf(root) ?? root)
+      applyFrame()
+      // The column-width transition settles on the same frame; re-run next frame so the final
+      // wrapped layout cannot leave a few pixels of drift at the top/bottom edges.
+      followUpFrame = window.requestAnimationFrame(applyFrame)
     }
     const onTransitionEnd = (event: TransitionEvent) => {
       if (event.target !== reveal) return
@@ -151,6 +178,7 @@ export function useDeliveryPreviewViewport(
     const timer = window.setTimeout(framePreview, REVEAL_SETTLE_MS)
     return () => {
       done = true
+      if (followUpFrame) window.cancelAnimationFrame(followUpFrame)
       reveal.removeEventListener('transitionend', onTransitionEnd)
       window.clearTimeout(timer)
     }

@@ -3,7 +3,7 @@
  *
  * A newly created goal gets a placeholder name like "New goal [n]"; once real
  * conversation starts, users do not go rename it, so the goal list stays a row of "New
- * goal". Here, after the **first user message in the group chat / private chat**, a short
+ * goal". Here, after the **first user message in the group chat / direct chat**, a short
  * name is derived from the intent of that line; it only applies while the goal still
  * carries its placeholder — a name the user edited manually must never be touched.
  *

@@ -36,8 +36,8 @@ export type ReplyMode = 'user_facing' | 'internal_assist'
  * returned along with the reply envelope.
  *
  * Why it exists: previously a role guessed the reply channel from 'the most recent inbound
- * channel'; if the user dispatched in a group and someone later sent a private message, the
- * delivery would land in the private chat (reported once on 2026-12-02). The channel is a
+ * channel'; if the user dispatched in a group and someone later sent a direct message, the
+ * delivery would land in the direct chat (reported once on 2026-12-02). The channel is a
  * **fact of dispatch time**, not something to re-guess on receipt, so Runtime writes it into
  * the envelope and the role only reads it.
  */
@@ -62,7 +62,7 @@ export interface ChannelStamp {
   to: ChannelPeer
   ts: number
   envelopeId: string
-  /** Owning group chat, omitted for private / agent / work */
+  /** Owning group chat, omitted for direct / agent / work */
   groupId?: string
   /** Owning learning goal mirrored from the bound group chat, when it has one */
   goalId?: string
@@ -94,7 +94,7 @@ export interface ChannelStamp {
  */
 export interface ChannelLink {
   channel: ChannelKind
-  /** Owning group chat; omitted for private / agent / work */
+  /** Owning group chat; omitted for direct / agent / work */
   groupId?: string
   /** Owning goal mirrored from the bound group chat, when it has one */
   goalId?: string

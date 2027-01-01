@@ -37,7 +37,7 @@ const dict: Record<string, string> = {
   'Send failed; try again later': '发送失败，请稍后再试',
   'Group chat name': '群聊名称',
   'Message list': '消息列表',
-  'This is the private chat between you and the current agent': '这里只有你和当前 agent 的私聊',
+  'This is the direct chat between you and the current agent': '这里只有你和当前 agent 的私聊',
   'Internal handoffs, tool calls, and reasoning live in the "Thinking" layer; group chat has its own page.': '内部转交、工具调用与思考过程在「思维」层；群聊在独立的群聊页。',
   'Web tools': '联网工具',
   'Paused': '已暂停',

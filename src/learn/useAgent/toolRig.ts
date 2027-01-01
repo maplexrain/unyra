@@ -518,7 +518,7 @@ export function rigTurnTools(io: {
       })
       appendGroupMessage(groupMsg)
       if (interactive) onPosted?.(groupMsg)
-      // Leave an outbound flow entry on this side's mind too (group-chat layer opens separately, not mixed into private chat)
+      // Leave an outbound flow entry on this side's mind too (group-chat layer opens separately, not mixed into direct chat)
       appendChannel(target.conversationId, groupMsg)
       for (const id of ids) {
         if (id === agentId) continue
@@ -555,8 +555,8 @@ export function rigTurnTools(io: {
   })
   /**
    * Missed-send fallback: when the role wrote only a body and did not successfully call api.chat.send,
-   * the host after closing resends the last body segment to the user's private chat and marks it
-   * auto. Effective only for turns whose source is user private chat: group chat, agent private
+   * the host after closing resends the last body segment to the user's direct chat and marks it
+   * auto. Effective only for turns whose source is user direct chat: group chat, agent direct
    * chat, internal_assist must not stuff into the user here.
    */
   const sendGate = createRoleSendGate({
@@ -601,7 +601,7 @@ export function rigTurnTools(io: {
    * - work's ask uses work's own run signal (the role turn ended long ago, an old ctrl cannot be
    *   taken as the order);
    * - The bubble lands in the channel of that role's most recent external inbound: group enters the
-   *   group flow, otherwise the user private chat. This way work needs no role "awareness", and the
+   *   group flow, otherwise the user direct chat. This way work needs no role "awareness", and the
    *   UI still sees the current role's identity asking.
    */
   const askInChannel = (

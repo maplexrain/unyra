@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * Top-left session switcher in the private chat: sits left of the Chat / Thinking tabs and
- * lists conversation contexts — group chats plus private chats, never individual messages.
+ * Top-left session switcher in the direct chat: sits left of the Chat / Thinking tabs and
+ * lists conversation contexts — group chats plus direct chats, never individual messages.
  */
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -51,6 +51,8 @@ describe('私聊左上方当前会话切换菜单', () => {
 
     const trigger = host.querySelector<HTMLButtonElement>('[data-session-switcher-trigger]')!
     expect(trigger).not.toBeNull()
+    expect(trigger.className).toContain('min-w-[200px]')
+    expect(trigger.className).not.toContain('max-w-[180px]')
     const chatTab = host.querySelector<HTMLElement>('[data-agent-view-tab="chat"]')!
     // Switcher precedes Chat / Thinking in DOM order (and is visually left of them).
     expect(trigger.compareDocumentPosition(chatTab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -60,20 +62,20 @@ describe('私聊左上方当前会话切换菜单', () => {
     const menu = document.body.querySelector<HTMLElement>('[data-session-switcher-menu]')
     expect(menu).not.toBeNull()
     const groupOptions = [...menu!.querySelectorAll<HTMLButtonElement>('[data-session-group-option]')]
-    const privateOptions = [...menu!.querySelectorAll<HTMLButtonElement>('[data-session-option]')]
+    const directOptions = [...menu!.querySelectorAll<HTMLButtonElement>('[data-session-option]')]
     expect(groupOptions.map((el) => el.textContent?.trim())).toEqual(['高等数学', '自由讨论组'])
-    expect(privateOptions.map((el) => el.textContent?.trim())).toEqual(['私聊 · 高等数学', '私聊'])
+    expect(directOptions.map((el) => el.textContent?.trim())).toEqual(['私聊 · 高等数学', '私聊'])
     expect(menu!.textContent).toContain('群聊')
     expect(menu!.textContent).toContain('私聊')
     // No message rows/previews: only the session labels above are rendered.
     expect(menu!.querySelectorAll('[role="menuitemradio"]')).toHaveLength(4)
 
-    expect(privateOptions[0]!.getAttribute('aria-checked')).toBe('true')
-    // Each private item has a delete action; clicking it does not select the conversation.
+    expect(directOptions[0]!.getAttribute('aria-checked')).toBe('true')
+    // Each direct item has a delete action; clicking it does not select the conversation.
     const deleteButtons = [...menu!.querySelectorAll<HTMLButtonElement>('[data-session-delete]')]
     expect(deleteButtons.map((el) => el.getAttribute('data-session-delete'))).toEqual(['conv-1', 'conv-2'])
     expect(deleteButtons[0]!.getAttribute('aria-label')).toBe('删除私聊')
-    // Empty private chats cannot be deleted: the button is disabled and clicking it is a no-op.
+    // Empty direct chats cannot be deleted: the button is disabled and clicking it is a no-op.
     expect(deleteButtons[0]!.disabled).toBe(true)
     expect(deleteButtons[0]!.getAttribute('aria-disabled')).toBe('true')
     expect(deleteButtons[0]!.title).toBe('空私聊无法删除')
@@ -89,8 +91,8 @@ describe('私聊左上方当前会话切换菜单', () => {
 
     act(() => trigger.click())
     const reopened = document.body.querySelector<HTMLElement>('[data-session-switcher-menu]')!
-    const againPrivate = [...reopened.querySelectorAll<HTMLButtonElement>('[data-session-option]')]
-    act(() => againPrivate[1]!.click())
+    const againDirect = [...reopened.querySelectorAll<HTMLButtonElement>('[data-session-option]')]
+    act(() => againDirect[1]!.click())
     expect(onSelect).toHaveBeenCalledWith('conv-2')
   })
 })

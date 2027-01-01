@@ -580,11 +580,11 @@ export interface MessageQuote {
 
 /**
  * One Agent conversation. It belongs to an Agent entity and optionally binds a group chat / goal:
- * - unassociated private chat: neither groupId nor goalId
+ * - unassociated direct chat: neither groupId nor goalId
  * - independent group chat session: groupId only
  * - goal group chat session: both groupId and goalId (mirrored from the bound group)
  *
- * A conversation owns one model context shared by private and group channels; rendering filters
+ * A conversation owns one model context shared by direct and group channels; rendering filters
  * channel messages separately. Nodes never switch the conversation.
  */
 export interface Conversation {

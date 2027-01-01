@@ -1,5 +1,5 @@
 /**
- * The private-chat page's user messages only read channels; the attachment library refs
+ * The direct-chat page's user messages only read channels; the attachment library refs
  * exist only after transfer, so they must be backfilled onto the already-recorded user
  * envelope, otherwise the bubble shows text only.
  */

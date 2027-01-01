@@ -6,7 +6,8 @@
  * (chat / mind / method / workflow / static manifest / tmp), and materializes the existing
  * LearnStore through `applyV4SliceToStore`. Write: `storeToV4Slice` -> `diffPersistOps` (one
  * file per node, one manifest per goal); subsidiary files are written to fixed per-goal paths;
- * global UI state still lives in the user root `state.json` (no title directory).
+ * global UI state still lives in the user root `state.json` (no title directory), and goal-less
+ * conversations live in their owning agent's `agents/{agentId}/chat.json`.
  */
 
 import type { LearnStore } from '../types'
@@ -16,7 +17,14 @@ import { buildState } from '../store/stateFile'
 import { listDir, readJson, removePath, scheduleCommit, userRel, writeJson, writeText } from '../../lib/storage'
 import { applyGraph, graphOf } from './storeGraph'
 import { hydrateV4Goals, diffPersistOps, type PersistOp } from './persist'
-import { goalSidecarTexts, mergeGoalSidecars, readGoalSidecars } from './sidecars'
+import {
+  agentConversationSidecars,
+  goalSidecarTexts,
+  mergeConversations,
+  mergeGoalSidecars,
+  readAgentConversations,
+  readGoalSidecars,
+} from './sidecars'
 import { migrateLegacyNodeLinksInStore } from '../../lib/migration/legacyNodeLinks'
 
 const STATE_FILE = 'state.json'
@@ -97,6 +105,7 @@ export async function hydrateV4Disk(uid: string): Promise<V4DiskLoaded | null> {
   for (const goal of slice.goals) {
     store = mergeGoalSidecars(store, goal.id, await readGoalSidecars(storage, goal.id))
   }
+  store = mergeConversations(store, await readAgentConversations(storage))
   const normalized = normalizeLearnStore(store) ?? store
   const migrated = migrateLegacyNodeLinksInStore(normalized)
   active = true
@@ -109,6 +118,7 @@ export async function hydrateV4Disk(uid: string): Promise<V4DiskLoaded | null> {
 function sidecarMap(store: LearnStore): Map<string, string> {
   const map = new Map<string, string>()
   for (const goal of store.goals) for (const [rel, text] of goalSidecarTexts(store, goal.id)) map.set(rel, text)
+  for (const [rel, text] of agentConversationSidecars(store)) map.set(rel, text)
   return map
 }
 

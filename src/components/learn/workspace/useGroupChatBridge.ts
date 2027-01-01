@@ -2,7 +2,7 @@
  * Bridge between group chat and the host store: group-chat feed subscription, goal filtering, and
  * user-message delivery extracted out of AgentSlot.
  *
- * Group chat is a separate ledger (learn/groupChat); the role's private chat / mind is another
+ * Group chat is a separate ledger (learn/groupChat); the role's direct chat / mind is another
  * session set. This file handles only:
  * - read the group-chat feed and filter by the current goal;
  * - on a user group message, first append to the group feed, then deliver one `channel:'group'`

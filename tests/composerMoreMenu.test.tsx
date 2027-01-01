@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Private-chat composer "More / +" menu interaction sequence:
+ * Direct-chat composer "More / +" menu interaction sequence:
  * open → menu appears → click the button again → collapses → click outside → closes.
  *
  * The panel portals to document.body (fixed positioning): the composer column is wrapped in an

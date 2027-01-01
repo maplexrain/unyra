@@ -452,7 +452,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
          * Ownership is the **conversation**, not the channel stamp: a handoff / scheduled run is
          * injected without a stamp, yet it is still the same task in the same conversation, so its
          * page must stay in the card that channel already shows (that regression put the card in a
-         * private chat). Only a genuinely different conversation takes the tab over.
+         * direct chat). Only a genuinely different conversation takes the tab over.
          */
         const ownConv = owner?.conversationId
         const cardConv = found?.message.web?.conversationId

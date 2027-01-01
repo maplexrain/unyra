@@ -1,8 +1,8 @@
 /**
- * Build the session switcher model for one agent's private chat.
- * Lists the agent's private conversations AND group chat sessions (contexts), never messages.
+ * Build the session switcher model for one agent's direct chat.
+ * Lists the agent's direct conversations AND group chat sessions (contexts), never messages.
  * Group chats are conversation contexts: selecting one opens that context inside the current
- * private chat and keeps sending through the private (user) channel.
+ * direct chat and keeps sending through the direct (user) channel.
  */
 import type { LearnStore } from '../../../learn/types'
 import type { AgentProfileId } from '../../../agent/agentProfile'
@@ -19,8 +19,8 @@ function goalTitleOf(store: LearnStore, goalId: string): string {
 }
 
 function conversationLabel(store: LearnStore, conv: Conversation): string {
-  if (conv.goalId) return `${t('Private chat')} · ${goalTitleOf(store, conv.goalId)}`
-  return t('Private chat')
+  if (conv.goalId) return `${t('Direct chat')} · ${goalTitleOf(store, conv.goalId)}`
+  return t('Direct chat')
 }
 
 export function buildAgentSessionMenu(
@@ -29,11 +29,11 @@ export function buildAgentSessionMenu(
   activeConversationId: string | null,
   actions: {
     openConversation: (conversationId: string) => void
-    newPrivateConversation: (agentId: AgentProfileId) => void
+    newDirectConversation: (agentId: AgentProfileId) => void
     deleteConversation?: (conversationId: string) => void
     /** All group chats shown in the roster (goal-bound and independent). */
     groups?: readonly RosterGroupChat[]
-    /** Open a group chat context (in the current private chat). */
+    /** Open a group chat context (in the current direct chat). */
     openGroup?: (groupId: string) => void
     /** Active group chat id; derived from the active group-bound conversation when omitted. */
     activeGroupId?: string | null
@@ -66,6 +66,6 @@ export function buildAgentSessionMenu(
     onSelect: actions.openConversation,
     onSelectGroup: actions.openGroup ?? (() => {}),
     ...(actions.deleteConversation ? { onDeleteConversation: actions.deleteConversation } : {}),
-    onNew: () => actions.newPrivateConversation(agentId),
+    onNew: () => actions.newDirectConversation(agentId),
   }
 }

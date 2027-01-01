@@ -179,20 +179,20 @@ export interface LinkPingResponse {
 
 /* ---------- Mobile chat sync (desktop agents run on the PC, mobile only lists/sends) ---------- */
 
-export type LinkChatKind = 'group' | 'private'
+export type LinkChatKind = 'group' | 'direct'
 
 export interface LinkChatSummary {
-  /** `group:<goalId>` or `private:<conversationId>` */
+  /** `group:<goalId>` or `direct:<conversationId>` */
   id: string
   kind: LinkChatKind
   title: string
   goalId: string
   goalTitle: string
-  /** Private chat: role / external agent id */
+  /** Direct chat: role / external agent id */
   roleId?: string
-  /** Private chat: desktop conversation id */
+  /** Direct chat: desktop conversation id */
   conversationId?: string
-  /** Private chat: avatar id from the desktop roster */
+  /** Direct chat: avatar id from the desktop roster */
   avatarId?: string
   /** Group chat: avatar ids of the first members (2x2 composite avatar) */
   memberAvatarIds?: string[]

@@ -1,6 +1,6 @@
 /**
  * The agent roster's 'latest activity': pick the newest entry by timestamp among thinking
- * runs, work runs and private-channel messages.
+ * runs, work runs and direct-channel messages.
  *
  * The roster is not a task panel and occupies only one subtitle line; so here we do not
  * stitch history together, we return a single short sentence ready to display.
@@ -8,7 +8,7 @@
  *   name);
  * - Work run: take the work live stream, prefixed with the work name, so users see who is
  *   running instead of just 'calling';
- * - Private message: only the user channel, body compressed with the same short-summary
+ * - Direct message: only the user channel, body compressed with the same short-summary
  *   rules as chat bubbles.
  */
 import type { AgentPart, Conversation } from '../../../agent/types'

@@ -29,7 +29,7 @@ import { groupThreadIdOf, threadRootIdOf } from '../groupChat'
  * dispatch follows the thread opened from the dispatch main post.
  *
  * Non-group-chat turns keep the old latestThreadId fallback (historical behavior for
- * private chat / a work waking up then sending into the group is unchanged).
+ * direct chat / a work waking up then sending into the group is unchanged).
  */
 export function replyThreadIdOf(input: {
   /** Source info of this turn's inbound message; only a group-channel threadId can serve as anchor */

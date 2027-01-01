@@ -7,10 +7,11 @@
  * 2. The user may freely pin / unpin all voices (including external agents).
  * 3. Sorting strategy:
  *    - Pinned items always come before unpinned ones;
- *    - The rest no longer look at message time, but follow a fixed order: built-in
- *      voices by AGENT_ROSTER_ORDER, external agents after built-ins, keeping creation
- *      order;
- *    - So an external agent that is not pinned always ranks below built-in voices.
+ *    - Within each of those two cohorts, items are ordered by their latest message time
+ *      (newest first) when the caller provides `timeOf`;
+ *    - Entries with the same time (including entries without any message yet) keep the
+ *      fixed fallback order: built-in voices by AGENT_ROSTER_ORDER, external agents after
+ *      built-ins in creation order.
  */
 
 import { AGENT_ROSTER_ORDER } from './agentRoster'
@@ -75,18 +76,20 @@ export function toggleAgentPin(
 }
 
 /**
- * Sort the voice roster by [pinned first + fixed order].
+ * Sort the voice roster by [pinned first + latest message time desc + fixed fallback order].
  *
- * No message time is read anymore: built-in voices by AGENT_ROSTER_ORDER, external
- * agents keep their input order (the roster side already sorted by createdAt), and
- * unpinned externals always rank after built-ins.
+ * Pinned agents stay above unpinned agents; inside each cohort the caller's `timeOf`
+ * value decides the order (latest message first). Equal times — and entries with no
+ * message time — fall back to the original fixed roster order.
  *
  * @param items voice list to sort (built-ins first, externals after in creation order)
  * @param pinnedSet current pinned voice set
+ * @param timeOf optional per-item timestamp used for sorting (e.g. latest message time)
  */
 export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
   items: T[],
   pinnedSet: Set<AgentTeamMode>,
+  timeOf?: (item: T) => number,
 ): T[] {
   return [...items].sort((a, b) => {
     const pinA = pinnedSet.has(a.id)
@@ -96,7 +99,14 @@ export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
     if (pinA && !pinB) return -1
     if (!pinA && pinB) return 1
 
-    // 2. Fixed order within the same group: built-ins before externals, built-ins by registry order
+    // 2. Latest message first within the same pinned cohort
+    if (timeOf) {
+      const timeA = timeOf(a)
+      const timeB = timeOf(b)
+      if (timeA !== timeB) return timeB - timeA
+    }
+
+    // 3. Fixed fallback order: built-ins before externals, built-ins by registry order
     const idxA = AGENT_ROSTER_ORDER.indexOf(a.id)
     const idxB = AGENT_ROSTER_ORDER.indexOf(b.id)
     const builtinA = idxA >= 0
@@ -104,7 +114,7 @@ export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
     if (builtinA !== builtinB) return builtinA ? -1 : 1
     if (builtinA) return idxA - idxB
 
-    // 3. External agents keep input order among themselves (stable sort; earlier creation on top)
+    // 4. External agents keep input order among themselves (stable sort; earlier creation on top)
     return 0
   })
 }

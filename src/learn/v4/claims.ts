@@ -2,7 +2,7 @@
  * Node claim (exclusive editing ownership).
  *
  * A claim is a lease on **writes**, not a lock on viewing for its owner: while agent A holds a
- * card, agent B neither reads its body nor writes it; B must ask A in private chat and A must
+ * card, agent B neither reads its body nor writes it; B must ask A in direct chat and A must
  * release. Claims live on the node record itself (`NodeRecord.claim`) so they survive reloads and
  * are visible in the topology without a second table.
  */
@@ -64,7 +64,7 @@ export function claimNodeInSlice(
     if (node.claim.agentId === actor.id) return { ok: true, state, claim: node.claim }
     return {
       ok: false,
-      error: `Node "${node.title}" is already claimed by ${node.claim.agentName} and cannot be written; ask that agent in private chat and wait for it to release the node.`,
+      error: `Node "${node.title}" is already claimed by ${node.claim.agentName} and cannot be written; ask that agent in direct chat and wait for it to release the node.`,
       claimedBy: node.claim,
     }
   }

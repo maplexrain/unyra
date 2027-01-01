@@ -1,5 +1,5 @@
 /**
- * Convert desktop channel messages (group + private) into the normalized mobile bubble model.
+ * Convert desktop channel messages (group + direct) into the normalized mobile bubble model.
  *
  * Mobile does not render desktop components; instead every ChannelMessage variant (text, brief /
  * detail two-layer body, images, files, ask card, setting-change card, delivery ledger, extra

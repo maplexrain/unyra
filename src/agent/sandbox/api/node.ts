@@ -955,7 +955,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return {
         ok: true,
         kinds: ALL_NODE_KINDS.map((k) => ({ kind: k, label: kindLabel(k), summary: NODE_KIND_REGISTRY[k].agentDoc.summary })),
-        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags. Claim before writing: node.claim(id) -> write -> node.release(id). A node claimed by another agent cannot be read or written; ask that agent in private chat first. A system-dispatched node carries claimMode:"system" and claimedByCurrentWork:true — write directly and release when done.',
+        usage: 'node.help(kind) shows fields and generic topology rules for one type; api.node.list({ kind }) lists only that type; api.node.search(pattern) regex-searches title / body / tags. Claim before writing: node.claim(id) -> write -> node.release(id). A node claimed by another agent cannot be read or written; ask that agent in direct chat first. A system-dispatched node carries claimMode:"system" and claimedByCurrentWork:true — write directly and release when done.',
       }
     }
     const kind = kindOf(raw)

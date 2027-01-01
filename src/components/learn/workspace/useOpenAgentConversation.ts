@@ -1,6 +1,6 @@
 /**
  * After a reader clicks an agent from an unread entry, switch the target's AgentSlot from the
- * group chat / other view to that private conversation.
+ * group chat / other view to that direct conversation.
  *
  * Opening the tab is GroupBody's job; here we only handle selection once the tab has landed
  * on this target. pending is module-level, so a newly mounted AgentSlot also consumes it

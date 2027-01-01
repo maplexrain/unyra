@@ -1,6 +1,6 @@
 /**
  * Hand-drawn line icons for the group-chat surfaces: the roster's group badge (so group chats
- * read differently from a private agent chat at a glance), the goal marker for goal-bound
+ * read differently from a direct agent chat at a glance), the goal marker for goal-bound
  * groups, the in-chat settings trigger, and the roster create / rename actions.
  */
 interface GlyphProps {

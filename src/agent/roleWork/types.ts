@@ -241,7 +241,7 @@ export interface ChatSendInput {
   /**
    * Forward another message's delivery ledger along with this message (value is that message id).
    * The id of a work delivery message is in the source metadata; use it when the role forwards to a
-   * group chat / private chat, do not hand-copy files / sources yourself.
+   * group chat / direct chat, do not hand-copy files / sources yourself.
    */
   deliveryFrom?: string
   /**

@@ -47,6 +47,7 @@ import { missingPromptModules, promptModuleMessage, type PromptModule } from '..
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { RoleWorkDispatcher } from '../roleWork/dispatch'
 import { roleOfConversation, turnIdentityOf } from '../roleWork/roles'
+import { roleTurnTarget } from '../roleWork/roleTurnTarget'
 import {
   flushChannelInbox,
   setRoleWorkDispatcher,
@@ -348,7 +349,7 @@ export function useAgent(opts: {
       })
       conv = entry.conv
       /**
-       * The private page reads channels, not messages: the user's own images/files are only
+       * The direct page reads channels, not messages: the user's own images/files are only
        * PendingImage / PendingFile before this turn (no resource reference yet), so AgentSlot's
        * user envelope writes text first only. After transfer, attachments join that same envelope
        * and the bubble draws the grid; a pure-attachment message also turns visible here.
@@ -532,7 +533,7 @@ export function useAgent(opts: {
          * next message's channel, and the resent reply would land in the wrong place.
          *
          * On a normal close-out, but without a single successful chat.send({ channel: 'user' })
-         * receipt in the whole turn, append the last hop's trailing body to the user's private
+         * receipt in the whole turn, append the last hop's trailing body to the user's direct
          * chat marked auto. Group chat / agent / internal_assist sources are blocked by the
          * rig's appendAutoReply itself; compact rounds and hidden-instruction rounds are not
          * resent. When the model explicitly added final:true to chat.send, it has already sent
@@ -731,18 +732,11 @@ export function useAgent(opts: {
       startRoleTurn: (req) => {
         if (!hasApiKey(loadAiSettings())) return
         const conv = conversationById(getLatest(), req.conversationId)
-        const goal = req.goalId ?? conv?.goalId ?? ''
-        if (!conv || (!goal && !conv.groupId)) return
         const voice: AgentVoice = req.role
+        const target = roleTurnTarget(conv, req, voice)
+        if (!target) return
         void runTurn(
-          {
-            goalId: goal,
-            nodeId: null,
-            conversationId: req.conversationId,
-            groupId: conv.groupId ?? null,
-            voice,
-            ...(conv.agentId ? { agentId: conv.agentId } : {}),
-          },
+          target,
           req.text,
           false,
           undefined,
@@ -762,19 +756,13 @@ export function useAgent(opts: {
       startInjectedRoleTurn: (req) => {
         if (!hasApiKey(loadAiSettings())) return false
         const conv = conversationById(getLatest(), req.conversationId)
-        const goal = req.goalId ?? conv?.goalId ?? ''
-        if (!conv || (!goal && !conv.groupId)) return false
+        if (!conv) return false
         const voice: AgentVoice = req.role ?? roleOfConversation(conv) ?? 'tutor'
+        const target = roleTurnTarget(conv, req, voice)
+        if (!target) return false
         // hidden=true keeps the divider/bubble path (no channel envelope) while still entering the model context
         void runTurn(
-          {
-            goalId: goal,
-            nodeId: null,
-            conversationId: req.conversationId,
-            groupId: conv.groupId ?? null,
-            voice,
-            ...(conv.agentId ? { agentId: conv.agentId } : {}),
-          },
+          target,
           req.text,
           true,
           req.context,

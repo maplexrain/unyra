@@ -58,7 +58,7 @@ export function visibleAgentTabs(
   goalOfConversation: (conversationId: string) => string | null,
 ): AgentTabRef[] {
   // Direct conversation tabs are goal-independent: they stay visible across goal switches so
-  // private chat can switch to any conversation (including a group-used one) at any time.
+  // direct chat can switch to any conversation (including a group-used one) at any time.
   return tabs.filter((t) => t.kind === 'conv' || (goalId ? agentTabOwner(t, goalOfConversation) === goalId : false))
 }
 
