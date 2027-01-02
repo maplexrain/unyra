@@ -8,6 +8,7 @@
 import type { LearnStore } from '../types'
 import type { Exam, ExamAnswer, ExamAttempt } from '../exam'
 import { gradeObjectiveAll, isAutoGradable } from '../exam'
+import { normalizeExamQuestions } from '../exam/optionContent'
 import { newAttempt, settleAttempt } from '../examRecords'
 import { appendExamAttemptInStore, patchNodeDataInStore } from './storeOps'
 import { attemptDocsOf } from './attemptNodes'
@@ -71,6 +72,8 @@ export function examRecordsOf(store: LearnStore): NodeRecord<'exam'>[] {
 }
 
 export function toExam(store: LearnStore, rec: NodeRecord<'exam'>): Exam {
+  const title = rec.title ?? ''
+  const fallbackTags = title.trim() ? [title.trim()] : []
   return {
     id: rec.id,
     nodeId: getParent(store, rec.id)?.id ?? '',
@@ -79,7 +82,7 @@ export function toExam(store: LearnStore, rec: NodeRecord<'exam'>): Exam {
     kind: rec.data.examKind,
     level: rec.data.level,
     minutes: rec.data.minutes,
-    questions: rec.data.questions,
+    questions: normalizeExamQuestions(rec.data.questions, { fallbackTags }),
     createdAt: rec.createdAt,
     attempts: rec.data.attempts,
   }

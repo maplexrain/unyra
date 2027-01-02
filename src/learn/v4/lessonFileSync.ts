@@ -14,8 +14,7 @@ import { readLocalFile } from '../../lib/localFiles'
 import { parseLessonXml } from '../classroom/xml'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
-
-const PLACEHOLDER_TITLE = /^(untitled(\s|$)|new classroom)/i
+import { isPlaceholderFileTitle } from './fileTitlePlaceholders'
 
 function lessonFileNode(store: LearnStore, nodeId: string): NodeRecord<'file'> | null {
   const node = store.nodes[nodeId]
@@ -62,8 +61,8 @@ export async function syncLessonFileNode(
   const xmlTitle = parsed.course.title?.trim()
   const shouldRename =
     Boolean(xmlTitle) &&
-    !/^(classroom|new classroom)$/i.test(xmlTitle) &&
-    PLACEHOLDER_TITLE.test(node.title.trim()) &&
+    !/^(classroom|new classroom|课堂|新课堂)$/i.test(xmlTitle) &&
+    isPlaceholderFileTitle(node.title) &&
     xmlTitle !== node.title.trim()
   const metaOutdated =
     node.data.viewerMeta?.scenes !== scenes ||

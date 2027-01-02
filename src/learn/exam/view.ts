@@ -10,6 +10,7 @@ import type {
   ExamQuestionType,
 } from './types'
 import { examTotalPoints, hasAnswerValue, isAutoGradable } from './grade'
+import { normalizeAnswerValues } from './optionContent'
 import { t } from '../../i18n'
 
 /** Time-limit floor: at least 2 minutes per question (floor only; the Agent should go higher based on question count and difficulty) */
@@ -336,6 +337,7 @@ export function examReadPayload(input: {
       id: q.id,
       type: q.type,
       stem: q.stem,
+      ...(q.tags?.length ? { tags: q.tags } : {}),
       options: q.options,
       referenceAnswer: q.answer,
       rubric: q.rubric,
@@ -343,7 +345,7 @@ export function examReadPayload(input: {
       ...(attempt
         ? {
             userAnswer: {
-              value: a?.value ?? [],
+              value: normalizeAnswerValues(q, a?.value ?? []),
               text: a?.text ?? '',
               ...(a?.image ? { image: a.image } : {}),
               ...(a?.rawImage ? { rawImage: a.rawImage } : {}),

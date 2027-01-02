@@ -28,6 +28,8 @@ export interface ExamToolDeps {
   createExam: (payload: CreateExamPayload) => { ok: boolean; message: string }
   /** Read an exam; with attemptId it reads that specific attempt (grading and explanations need one attempt's history); offset/limit pagination */
   readExam: (query?: string | { attemptId?: string; offset?: number; limit?: number }) => string
+  /** Read the goal's flat question bank (existing questions to reference while authoring) */
+  readQuestionBank?: (query?: Record<string, unknown>) => string
   gradeExam: (payload: unknown) => { ok: boolean; message: string; result?: Record<string, unknown> }
   /** Rotate the whole handwritten answer sheet clockwise */
   rotateSheet?: (payload: unknown) => Promise<unknown>

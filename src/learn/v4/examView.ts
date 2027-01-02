@@ -15,6 +15,8 @@ import {
 import { patchNodeDataInStore, createNodeInStore, deleteNodeInStore, updateNodeInStore, appendExamAttemptInStore } from './storeOps'
 import { examFileUrl, newExamFileName, writeExamFile } from './examFiles'
 import { OPEN_EXAM_XML_EXT } from '../exam/xml'
+import { normalizeExamQuestions } from '../exam/optionContent'
+import { mergeExamQuestionsIntoBank } from '../questionBank'
 import type { NodeRecord } from './types'
 
 export function examsOfNode(store: LearnStore, nodeId: string): Exam[] {
@@ -115,6 +117,8 @@ export function updateHandwrittenImage(store: LearnStore, examId: string, attemp
 
 export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
   const rec = examRecordOf(store, exam.id)
+  const fallbackTags = exam.title.trim() ? [exam.title.trim()] : []
+  const questions = normalizeExamQuestions(exam.questions, { fallbackTags })
   if (rec) {
     const file = store.nodes[exam.id]?.kind === 'file' ? (store.nodes[exam.id] as NodeRecord<'file'>) : null
     if (file) {
@@ -125,12 +129,12 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
           examKind: exam.kind,
           level: exam.level,
           minutes: exam.minutes,
-          questions: exam.questions,
+          questions,
           attempts: exam.attempts,
         },
         viewerMeta: {
           ...(file.data.viewerMeta ?? {}),
-          questions: exam.questions.length,
+          questions: questions.length,
           attempts: exam.attempts.length,
           examKind: exam.kind,
           level: exam.level,
@@ -139,22 +143,23 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
       }
       const r = updateNodeInStore(store, exam.id, { title: exam.title, data: next })
       if (!r.ok) return store
-      void writeExamFile(r.store, r.node as NodeRecord<'file'>, {
+      const nextStore = mergeExamQuestionsIntoBank(r.store, exam.goalId, questions, { tags: fallbackTags }).store
+      void writeExamFile(nextStore, r.node as NodeRecord<'file'>, {
         examKind: exam.kind,
         level: exam.level,
         minutes: exam.minutes,
-        questions: exam.questions,
+        questions,
       })
-      return r.store
+      return nextStore
     }
     const r = patchNodeDataInStore(store, exam.id, 'exam', {
       examKind: exam.kind,
       level: exam.level,
       minutes: exam.minutes,
-      questions: exam.questions,
+      questions,
       attempts: exam.attempts,
     })
-    return r.ok ? r.store : store
+    return r.ok ? mergeExamQuestionsIntoBank(r.store, exam.goalId, questions, { tags: fallbackTags }).store : store
   }
 
   /* No canvas shell: create an exam file node directly (the file first lands under a fixed name; content fills in asynchronously). */
@@ -179,11 +184,11 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
         examKind: exam.kind,
         level: exam.level,
         minutes: exam.minutes,
-        questions: exam.questions,
+        questions,
         attempts: exam.attempts,
       },
       viewerMeta: {
-        questions: exam.questions.length,
+        questions: questions.length,
         attempts: exam.attempts.length,
         examKind: exam.kind,
         level: exam.level,
@@ -192,13 +197,14 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
     },
   })
   if (!made.ok) return store
-  void writeExamFile(made.store, made.node as NodeRecord<'file'>, {
+  const nextStore = mergeExamQuestionsIntoBank(made.store, exam.goalId, questions, { tags: fallbackTags }).store
+  void writeExamFile(nextStore, made.node as NodeRecord<'file'>, {
     examKind: exam.kind,
     level: exam.level,
     minutes: exam.minutes,
-    questions: exam.questions,
+    questions,
   })
-  return made.store
+  return nextStore
 }
 
 export function removeExam(store: LearnStore, examId: string): LearnStore {

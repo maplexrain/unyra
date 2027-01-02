@@ -1,5 +1,7 @@
 /**
- * The three app entries split out of the tab list: settings / agents / glossary.
+ * The two app entries split out of the tab list: settings / agents.
+ * (Definitions were the third entry; they now open as a topology-style window from the
+ * group chat toolbar, so no Glossary entry is drawn here.)
  *
  * They are **app-level pages**, not document tabs: they do not scroll with document
  * tabs, are not swept up by right-click 'close all', cannot be dragged around, and
@@ -22,7 +24,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, Library, Settings2, Users } from 'lucide-react'
+import { Bot, Settings2, Users } from 'lucide-react'
 import { t } from '../../../i18n'
 import type { AgentUnreadEntry, AgentUnreadSummary } from '../../agent/panel/agentUnread'
 import type { TabRef } from '../../../learn/types'
@@ -47,7 +49,6 @@ export interface AppPageEntriesProps {
   active: AppPageKind | null
   onOpenSettings: () => void
   onOpenAgentTeam: () => void
-  onOpenKnowledge?: () => void
   /** Whether a thin divider separate from document tabs still follows: in secondary-bar mode the top bar holds only these two, with nothing behind to separate */
   divider?: boolean
   /**
@@ -72,19 +73,10 @@ function entryClass(on: boolean): string {
   )
 }
 
-/** Knowledge base is a new tab, keeps the regular left/right padding; settings and agents are narrowed as required */
-function knowledgeEntryClass(on: boolean): string {
-  return (
-    'moji-tab moji-app-entry moji-press relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-[12px] select-none ' +
-    (on ? 'z-10 bg-card font-medium text-ink-strong' : 'text-ink-soft hover:bg-line/50 hover:text-ink')
-  )
-}
-
 export function AppPageEntries({
   active,
   onOpenSettings,
   onOpenAgentTeam,
-  onOpenKnowledge,
   divider = true,
   hasGoal = true,
   unread,
@@ -172,20 +164,6 @@ export function AppPageEntries({
             <span className="truncate">{t('Agents')}</span>
           </button>
         )}
-        {hasGoal && onOpenKnowledge && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={active === 'knowledge'}
-            title={t('Explanation')}
-            onClick={onOpenKnowledge}
-            className={knowledgeEntryClass(active === 'knowledge')}
-          >
-            <span className="shrink-0"><Library size={14} className="shrink-0" /></span>
-            <span className="truncate">{t('Explanation')}</span>
-          </button>
-        )}
-
         {canShowTip &&
           tipAt &&
           createPortal(

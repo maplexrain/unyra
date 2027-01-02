@@ -9,9 +9,10 @@
  * <exam version="1" kind="test" level="medium" minutes="60">
  *   <question id="q1" type="single" points="5">
  *     <stem><![CDATA[Given $f(x)=x^2$, find $f'(x)$.]]></stem>
+ *     <tags><tag><![CDATA[derivative]]></tag></tags>
  *     <option id="A"><![CDATA[$2x$]]></option>
  *     <option id="B"><![CDATA[$x$]]></option>
- *     <answer>A</answer>
+ *     <answer><![CDATA[$2x$]]></answer>
  *     <rubric><![CDATA[Power function differentiation rule.]]></rubric>
  *   </question>
  * </exam>
@@ -24,6 +25,9 @@
  *   `<title>` / `<text>`);
  * - Options go in `<option>` (directly under `<question>`, or wrapped in `<options>`); `id` is
  *   optional, defaulted to A/B/C…; option body goes in CDATA;
+ * - Question tags go in `<tags><tag>…</tag></tags>` (direct `<tag>` or `tags="a,b"` also accepted);
+ *   single / multiple `<answer>` repeats the correct option **content** (legacy letter input is
+ *   converted to content on parse);
  * - One or more `<answer>` entries (multi-choice and fill-in both supported); correct / wrong
  *   entries write `true` / `false`;
  * - Explanation goes in `<rubric>` (aliases `<explanation>` / `<analysis>`);
@@ -36,6 +40,7 @@ import type { ExamAttempt, ExamKind, ExamOption, ExamQuestion, ExamQuestionType 
 import type { ExamData } from '../v4/model'
 import { parseQuestions, validateOpenBookQuestions } from './parse'
 import { normalizeKind, normalizeLevel, resolveExamMinutes } from './view'
+import { cleanTagList, normalizeExamQuestions } from './optionContent'
 
 export const EXAM_XML_VERSION = 1
 export const EXAM_XML_EXT = '.exam.xml'
@@ -261,6 +266,19 @@ function answersOf(question: XmlNode): string[] {
     .filter(Boolean)
 }
 
+function tagsOf(question: XmlNode): string[] {
+  const raw: string[] = []
+  for (const group of childrenNamed(question, ['tags', 'labels'])) {
+    const nested = childrenNamed(group, ['tag', 'label'])
+    if (nested.length) raw.push(...nested.map((child) => child.text))
+    else if (group.text.trim()) raw.push(group.text)
+  }
+  for (const tag of childrenNamed(question, ['tag', 'label'])) raw.push(tag.text)
+  const attrTags = attr(question, 'tags')
+  if (attrTags) raw.push(attrTags)
+  return cleanTagList(raw)
+}
+
 function questionOf(question: XmlNode, index: number): Record<string, unknown> {
   const type = attr(question, 'type') || 'single'
   const points = parseNumber(attr(question, 'points'))
@@ -268,12 +286,14 @@ function questionOf(question: XmlNode, index: number): Record<string, unknown> {
     childText(question, ['stem', 'title', 'text', 'body']) || question.text.trim()
   const options = optionsOf(question)
   const answers = answersOf(question)
+  const tags = tagsOf(question)
   const image = childText(question, ['image', 'svg']).trim()
   const rubric = childText(question, ['rubric', 'explanation', 'analysis']).trim()
   return {
     id: attr(question, 'id') || `q${index + 1}`,
     type,
     stem,
+    ...(tags.length ? { tags } : {}),
     ...(points !== undefined ? { points } : {}),
     ...(options.length ? { options } : {}),
     ...(answers.length ? { answer: answers } : {}),
@@ -295,9 +315,9 @@ export function parseExamXml(raw: string): ExamXmlParseResult {
     return { ok: false, error: `Root tag should be <exam>; received <${root.name}>`, warnings }
   }
 
-  const questions = descendantsNamed(root, ['question', 'q']).map(questionOf)
-  const parsed = questions.length
-    ? parseQuestions(questions)
+  const rawQuestions = descendantsNamed(root, ['question', 'q']).map(questionOf)
+  const parsed = rawQuestions.length
+    ? parseQuestions(rawQuestions)
     : ({ ok: true, questions: [] as ExamQuestion[] } as const)
   if (!parsed.ok) return { ok: false, error: parsed.message, warnings }
 
@@ -305,13 +325,15 @@ export function parseExamXml(raw: string): ExamXmlParseResult {
   const level = normalizeLevel(attr(root, 'level') || 'medium')
   const minutes = parseNumber(attr(root, 'minutes')) ?? 0
   const title = attr(root, 'title').trim() || undefined
+  // Old papers may have neither question tags nor content answers: normalize with the paper title as a fallback tag.
+  const questions = normalizedQuestionsWithFallback(parsed.questions, title)
   if (kind === 'openbook') {
     // A freshly dropped open-book shell is a valid 0-question XML; the create/update APIs still
     // require at least one question (see validateOpenBookQuestions callers).
-    const errors = validateOpenBookQuestions(parsed.questions, { allowEmpty: true })
+    const errors = validateOpenBookQuestions(questions, { allowEmpty: true })
     if (errors.length) return { ok: false, error: errors.join('; '), warnings }
   }
-  const resolved = resolveExamMinutes(minutes, kind, parsed.questions.length)
+  const resolved = resolveExamMinutes(minutes, kind, questions.length)
   if (!resolved.ok) return { ok: false, error: resolved.message, warnings }
 
   return {
@@ -320,11 +342,19 @@ export function parseExamXml(raw: string): ExamXmlParseResult {
       examKind: kind,
       level,
       minutes: resolved.minutes,
-      questions: parsed.questions,
+      questions,
       ...(title ? { title } : {}),
     },
     warnings,
   }
+}
+
+function normalizedQuestionsWithFallback(
+  questions: readonly ExamQuestion[],
+  title: string | undefined,
+): ExamQuestion[] {
+  const fallback = title?.trim() ? [title.trim()] : []
+  return normalizeExamQuestions(questions, { fallbackTags: fallback })
 }
 
 function cdata(value: string): string {
@@ -345,6 +375,7 @@ const TYPE_LABEL: Record<ExamQuestionType, string> = {
 
 /** Serialize one paper surface to hand-editable XML (no attempt records; attempts live only on the node / engine side). */
 export function serializeExamXml(paper: ExamPaper): string {
+  const questions = normalizedQuestionsWithFallback(paper.questions, paper.title)
   const lines: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<exam version="${EXAM_XML_VERSION}" kind="${escapeAttr(paper.examKind)}" level="${escapeAttr(
@@ -353,13 +384,17 @@ export function serializeExamXml(paper: ExamPaper): string {
       paper.title?.trim() ? ` title="${escapeAttr(paper.title.trim())}"` : ''
     }>`,
   ]
-  for (const question of paper.questions) {
+  for (const question of questions) {
     const type = TYPE_LABEL[question.type] || 'single'
     const points = Number.isFinite(question.points) ? Math.max(0, question.points) : 1
     lines.push(
       `  <question id="${escapeAttr(question.id)}" type="${type}" points="${points}">`,
     )
     lines.push(`    <stem>${cdata(question.stem)}</stem>`)
+    if (question.tags?.length) {
+      const tags = question.tags.map((tag) => `<tag>${cdata(tag)}</tag>`).join('')
+      lines.push(`    <tags>${tags}</tags>`)
+    }
     if (question.image) lines.push(`    <image>${cdata(question.image)}</image>`)
     for (const option of question.options ?? []) {
       lines.push(`    <option id="${escapeAttr(option.id)}">${cdata(option.text)}</option>`)

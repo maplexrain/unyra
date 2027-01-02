@@ -16,11 +16,12 @@ const paper: ExamPaper = {
       id: 'q1',
       type: 'single',
       stem: '设 $f(x)=x^2$，求 $f\'(x)$。',
+      tags: ['derivative', 'power rule'],
       options: [
         { id: 'A', text: '$2x$' },
         { id: 'B', text: '$x$' },
       ],
-      answer: ['A'],
+      answer: ['$2x$'],
       rubric: '幂函数求导：$(x^n)\'=nx^{n-1}$。',
       points: 5,
     },
@@ -28,18 +29,20 @@ const paper: ExamPaper = {
       id: 'q2',
       type: 'multiple',
       stem: '下列哪些是奇函数？',
+      tags: ['functions', 'parity'],
       options: [
         { id: 'A', text: '$x^3$' },
         { id: 'B', text: '$x^2$' },
         { id: 'C', text: '$\\sin x$' },
       ],
-      answer: ['A', 'C'],
+      answer: ['$x^3$', '$\\sin x$'],
       points: 6,
     },
     {
       id: 'q3',
       type: 'truefalse',
       stem: '极限若存在则唯一。',
+      tags: ['limits'],
       options: [
         { id: 'true', text: 'True' },
         { id: 'false', text: 'False' },
@@ -51,6 +54,7 @@ const paper: ExamPaper = {
       id: 'q4',
       type: 'fill',
       stem: '$\lim_{x\to 0}\frac{\sin x}{x}=$ ____。',
+      tags: ['limits', 'standard limits'],
       answer: ['1'],
       points: 3,
     },
@@ -63,6 +67,8 @@ describe('试卷 XML 语法', () => {
     expect(xml).toContain('<exam version="1" kind="test" level="hard" minutes="60">')
     expect(xml).toContain('<stem><![CDATA[设 $f(x)=x^2$')
     expect(xml).toContain('<option id="A"><![CDATA[$2x$]]></option>')
+    expect(xml).toContain('<tags><tag><![CDATA[derivative]]></tag><tag><![CDATA[power rule]]></tag></tags>')
+    expect(xml).toContain('<answer><![CDATA[$2x$]]></answer>')
 
     const parsed = parseExamXml(xml)
     expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
@@ -116,9 +122,31 @@ describe('试卷 XML 语法', () => {
       id: '1',
       type: 'single',
       stem: '1 + 1 = ?',
-      answer: ['B'],
+      answer: ['2'],
+      tags: ['手写卷'],
       points: 2,
     })
+  })
+
+  it('题目标签解析；旧字母答案按选项内容转换后保存', () => {
+    const parsed = parseExamXml(`
+      <exam kind="quiz" level="easy" minutes="0" title="语法小测">
+        <question id="q1" type="single" points="1">
+          <stem>from 的词性？</stem>
+          <tags><tag>语法</tag><tag>#介词</tag></tags>
+          <option id="A">介词</option>
+          <option id="B">连词</option>
+          <answer>A</answer>
+        </question>
+      </exam>
+    `)
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.paper.questions[0].tags).toEqual(['语法', '介词'])
+    expect(parsed.paper.questions[0].answer).toEqual(['介词'])
+    const out = serializeExamXml(parsed.paper)
+    expect(out).toContain('<answer><![CDATA[介词]]></answer>')
+    expect(out).toContain('<tag><![CDATA[语法]]></tag>')
   })
 
   it('题目包在 questions / sections 里也能解析，并带上根 title', () => {

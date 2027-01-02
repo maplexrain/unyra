@@ -79,6 +79,7 @@ export type { LearnStore, DocScroll } from './types/store'
 /* ---------- Data relay station (types/relay) ---------- */
 export type { RelayActor, RelayBook, RelayField, RelayLogEntry, RelayOp, RelayRecord, RelaySnapshot, RelayStore } from './types/relay'
 export type { GoalKnowledgeItem } from './types/knowledge'
+export type { QuestionBankItem } from './types/questionBank'
 /* ---------- Lookup / fallback helpers (types/utils) ---------- */
 export { notesOf, docOf, superDocsOf } from './types/utils'
 

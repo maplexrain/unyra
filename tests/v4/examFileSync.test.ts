@@ -59,8 +59,19 @@ describe('syncExamFileNode', () => {
     const node = r.store.nodes.f1 as unknown as NodeRecord<'file'>
     expect(node.data.exam?.questions).toHaveLength(1)
     expect(node.data.exam?.questions[0].stem).toContain('版本空间')
+    expect(node.data.exam?.questions[0].answer).toEqual(['与训练集一致的假设集合'])
+    expect(node.data.exam?.questions[0].tags).toEqual(['机器学习小测'])
     expect(node.data.viewerMeta?.questions).toBe(1)
     expect(node.data.contentEmpty).toBe(false)
+    const bank = r.store.questionBank?.g1 ?? []
+    expect(bank).toHaveLength(1)
+    expect(bank[0]).toMatchObject({
+      title: '版本空间是什么？',
+      type: 'single',
+      options: ['所有样本', '与训练集一致的假设集合'],
+      answer: '与训练集一致的假设集合',
+      tags: ['机器学习小测'],
+    })
   })
 
   it('节点不是试卷文件时明确拒绝，不误改别的文件', async () => {

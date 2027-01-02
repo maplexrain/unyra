@@ -35,12 +35,14 @@ export interface ExamQuestion {
   type: ExamQuestionType
   /** Stem: Markdown + LaTeX */
   stem: string
+  /** Tags: topic / knowledge-point labels authored with the question (also carried into the question bank) */
+  tags?: string[]
   /** Options for single / multiple / true-false; true-false has two options true/false */
   options?: ExamOption[]
   /**
    * Reference answer.
-   * - single: one option id
-   * - multiple: option id list
+   * - single: one option **content** (the option text, not its letter)
+   * - multiple: option content list
    * - truefalse: 'true' or 'false'
    * - fill: fill-in answer (optional; if set, strictly graded; otherwise handed to the Agent)
    * - short: usually left empty, graded by the Agent
@@ -61,7 +63,7 @@ export interface ExamQuestion {
 
 export interface ExamAnswer {
   questionId: string
-  /** Option id list / fill-in or short-answer text (single entry) */
+  /** Option content list (single/multiple choice) / fill-in or short-answer text (single entry) */
   value: string[]
   /** Answer text (fill-in, short answer) */
   text?: string
@@ -106,7 +108,7 @@ export type AttemptStatus =
  */
 export interface ExamInput {
   questionId: string
-  /** Option id list / fill-in short-answer text (synonym of ExamAnswer) */
+  /** Option content list / fill-in short-answer text (synonym of ExamAnswer) */
   value: string[]
   text?: string
   /** Handwritten answer image uploaded by phone photo or cropped by the Agent (absolute path or dataURL) */

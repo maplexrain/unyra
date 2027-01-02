@@ -10,8 +10,14 @@
  */
 import { useMemo } from 'react'
 import { Check, X } from 'lucide-react'
-import type { ExamQuestion } from '../../learn/exam'
-import { QUESTION_TYPE_LABEL } from '../../learn/exam'
+import type { ExamOption, ExamQuestion } from '../../learn/exam'
+import {
+  QUESTION_TYPE_LABEL,
+  normalizeContentText,
+  optionLetterOf,
+  optionStoredValue,
+  optionTokenToContent,
+} from '../../learn/exam'
 import { renderInline } from '../../lib/markdown'
 import { t } from '../../i18n'
 import { isBlank } from './examDraft'
@@ -50,13 +56,22 @@ export function QuestionBlock({
       ]
     : (question.options ?? [])
 
-  const toggle = (id: string): void => {
+  const toggle = (option: ExamOption): void => {
+    const value = optionStoredValue(question.type, option)
     if (question.type === 'single' || question.type === 'truefalse') {
-      onChange({ ...draft, value: [id], text: '' }, true)
+      onChange({ ...draft, value: [value], text: '' }, true)
       return
     }
-    const has = draft.value.includes(id)
-    onChange({ ...draft, value: has ? draft.value.filter((x) => x !== id) : [...draft.value, id], text: '' }, false)
+    const current = draft.value.map((v) => optionTokenToContent(v, question))
+    const has = current.some((v) => normalizeContentText(v) === normalizeContentText(value))
+    const next = has
+      ? current.filter((v) => normalizeContentText(v) !== normalizeContentText(value))
+      : [...current, value].filter((v, i, list) => list.findIndex((x) => normalizeContentText(x) === normalizeContentText(v)) === i)
+    onChange({ ...draft, value: next, text: '' }, false)
+  }
+  const isSelected = (option: ExamOption): boolean => {
+    const value = normalizeContentText(optionStoredValue(question.type, option))
+    return draft.value.some((v) => normalizeContentText(optionTokenToContent(v, question)) === value)
   }
 
   const isDone = !isBlank(question, draft)
@@ -96,6 +111,15 @@ export function QuestionBlock({
       </div>
 
       {/* Stem */}
+      {question.tags?.length ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1" data-question-tags>
+          {question.tags.map((tag) => (
+            <span key={tag} className="rounded bg-line/40 px-1.5 py-0.5 text-[10px] text-ink-soft">
+              #{tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="mt-2.5 text-[13px] leading-[1.75] text-ink-strong" dangerouslySetInnerHTML={{ __html: stemHtml }} />
 
       {question.image && (
@@ -127,7 +151,7 @@ export function QuestionBlock({
       ) : isJudgement ? (
         <div className="mt-3 grid grid-cols-2 gap-2">
           {options.map((o) => {
-            const on = draft.value.includes(o.id)
+            const on = isSelected(o)
             const isTrue = o.id === 'true'
             return (
               <label
@@ -141,7 +165,7 @@ export function QuestionBlock({
                   type="radio"
                   name={'exam-q-' + question.id}
                   checked={on}
-                  onChange={() => toggle(o.id)}
+                  onChange={() => toggle(o)}
                   className="sr-only"
                 />
                 {isTrue ? <Check size={14} strokeWidth={2.5} /> : <X size={14} strokeWidth={2.5} />}
@@ -152,11 +176,11 @@ export function QuestionBlock({
         </div>
       ) : (
         <div className="mt-3 flex flex-col gap-1.5">
-          {options.map((o) => {
-            const on = draft.value.includes(o.id)
+          {options.map((o, idx) => {
+            const on = isSelected(o)
             return (
               <label
-                key={o.id}
+                key={idx}
                 className={
                   'group flex items-start gap-2.5 px-1 py-1.5 cursor-pointer transition-colors select-none text-[13px] ' +
                   (on
@@ -170,7 +194,7 @@ export function QuestionBlock({
                     (on ? 'text-seal' : 'text-ink-faint group-hover:text-ink-soft')
                   }
                 >
-                  {o.id}
+                  {optionLetterOf(idx)}
                 </span>
                 <div
                   className="min-w-0 flex-1 leading-snug"
@@ -180,7 +204,7 @@ export function QuestionBlock({
                   type={question.type === 'multiple' ? 'checkbox' : 'radio'}
                   name={'exam-q-' + question.id}
                   checked={on}
-                  onChange={() => toggle(o.id)}
+                  onChange={() => toggle(o)}
                   className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-seal"
                 />
               </label>

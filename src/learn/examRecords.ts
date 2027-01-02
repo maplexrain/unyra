@@ -47,7 +47,7 @@ export function newAttempt(id: string, startedAt: number, forceSubmit: boolean):
 /** One answer sent up by the UI (sent each time it settles in the exam window) */
 export interface InputEvent {
   questionId: string
-  /** Option id list; fill-in / short answer may also carry one along */
+  /** Option content list (single/multiple choice; legacy attempts may still hold option ids, normalized when grading); fill-in / short answer may also carry one along */
   value: string[]
   /** Fill-in / short answer text */
   text?: string

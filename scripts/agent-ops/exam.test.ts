@@ -69,9 +69,9 @@ export async function examTests() {
     ok(qs.length === 10, '10 道题一道不少', qs.length)
     ok(qs[0].type === 'single' && qs[0].stem.startsWith('关于「中心化账本」'), '题干取自 question 字段（不是 stem）', qs[0].stem)
     ok(qs[0].options?.map((o) => o.id).join('') === 'ABCD', '字符串选项按 A/B/C/D 编出 id', qs[0].options)
-    ok(qs[0].answer?.join() === 'B', 'answer:"B" 认成一个选项 id', qs[0].answer)
+    ok(qs[0].answer?.join() === qs[0].options?.[1].text, 'answer:"B" 按选项内容保存（B 的正文）', qs[0].answer)
     ok(qs[0].rubric === first.analysis, 'analysis 并进 rubric（阅卷的模型要看它）', qs[0].rubric)
-    ok(qs[1].answer?.join() === 'A,B,C,D', 'answer:"A,B,C,D" 拆成四个 id', qs[1].answer)
+    ok(qs[1].answer?.length === 4 && qs[1].answer.every((a) => qs[1].options?.some((o) => o.text === a)), 'answer:"A,B,C,D" 拆成四个选项内容', qs[1].answer)
     ok(qs[2].type === 'truefalse' && qs[2].answer?.join() === 'false', 'type:judge + answer:"错误" → 对错题 false', [qs[2].type, qs[2].answer])
     ok(qs[2].options?.length === 2, '对错题的选项由系统补上两项', qs[2].options)
     ok(qs[9].type === 'short' && (qs[9].answer?.length ?? 0) > 0, '简答题的参考答案没被丢掉（readExam 要拿它给阅卷的模型）', qs[9].answer)
@@ -120,8 +120,8 @@ export async function examTests() {
   /* 3) All uniquely spelled intents are accepted (no forcing the model to rewrite) */
   const t1 = parseQuestions([{ type: '单选题', question: 'x', options: ['A. 甲', 'B. 乙'], answer: '甲' }])
   ok(
-    t1.ok && t1.questions[0].type === 'single' && t1.questions[0].answer?.join() === 'A' && t1.questions[0].options?.[0].text === '甲',
-    '中文题型 + "A. " 前缀 + 答案写选项原文',
+    t1.ok && t1.questions[0].type === 'single' && t1.questions[0].answer?.join() === '甲' && t1.questions[0].options?.[0].text === '甲',
+    '中文题型 + "A. " 前缀 + 答案写选项原文（保存为选项内容）',
     t1,
   )
   const t2 = parseQuestions([{ type: 'tf', stem: 'x', answer: true }])
@@ -129,7 +129,7 @@ export async function examTests() {
   const t3 = parseQuestions([{ stem: 'x', options: [{ label: 'A', text: '甲' }, { label: 'B', text: '乙' }], answer: '甲' }])
   ok(t3.ok && t3.questions[0].type === 'single' && t3.questions[0].options?.[0].id === 'A', '省略 type → 按字段推断为单选', t3)
   const t4 = parseQuestions([{ type: 'choice', stem: 'x', options: [{ text: '甲', correct: true }, { text: '乙', correct: false }] }])
-  ok(t4.ok && t4.questions[0].answer?.join() === 'A', '选项上标了 correct:true 时答案从标记里取', t4)
+  ok(t4.ok && t4.questions[0].answer?.join() === '甲', '选项上标了 correct:true 时答案从标记里取选项内容', t4)
   const t5 = parseQuestions(JSON.stringify([{ type: 'fill', stem: 'x', answer: '1,5' }]))
   ok(t5.ok && t5.questions[0].answer?.join() === '1,5', 'questions 是 JSON 文本也认；填空答案不按逗号拆', t5)
   const t6 = parseQuestions({ questions: [{ type: 'short', stem: 'x' }] })
@@ -139,7 +139,7 @@ export async function examTests() {
   const t8 = parseQuestions([{ type: 'multiple', stem: 'x', options: [{ key: 'A', value: '甲' }, { key: 'B', value: '乙' }], answer: ['A', 'B'] }])
   ok(t8.ok && t8.questions[0].options?.[1].text === '乙', '{key,value} 选项', t8)
   const t9 = parseQuestions([{ type: 'multiple', stem: 'x', options: ['甲', '乙', '丙'], answer: 'A、B' }])
-  ok(t9.ok && t9.questions[0].answer?.join() === 'A,B', '多选答案用顿号连写也认', t9)
+  ok(t9.ok && t9.questions[0].answer?.join() === '甲,乙', '多选答案用顿号连写也认（保存为选项内容）', t9)
 
   /* 3.5) Questions with images: image is full SVG source, sanitized before storage (script / event attributes / foreignObject stripped) */
   const fig = parseQuestions([

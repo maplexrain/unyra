@@ -160,6 +160,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
         id: q.id,
         type: q.type,
         stem: q.stem,
+        ...(q.tags?.length ? { tags: [...q.tags] } : {}),
         options: q.options?.map((opt) => ({ id: opt.id, text: opt.text })),
         answer: q.answer ? [...q.answer] : undefined,
         rubric: q.rubric,

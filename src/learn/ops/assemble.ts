@@ -27,6 +27,7 @@ import { withFileSyncLock } from '../v4/fileSyncMutex'
 import { nodeFilePath } from '../v4/paths'
 import { getNode } from '../v4/selectors'
 import { createV4NodeHost } from '../v4/nodeHost'
+import { mergeQuestionBankMaps } from '../questionBank'
 import { applyGraph, graphOf } from '../v4/storeGraph'
 import type { LearnStore } from '../types'
 import { createMethodOps } from './method'
@@ -41,7 +42,10 @@ import { createScheduleOps } from '../schedule'
 export function rebaseSyncedNode(latest: LearnStore, synced: LearnStore, nodeId: string): LearnStore | null {
   const node = getNode(synced, nodeId)
   if (!node || !latest.nodes[nodeId]) return null
-  return applyGraph(latest, { ...graphOf(latest), nodes: { ...latest.nodes, [nodeId]: node } })
+  const rebased = applyGraph(latest, { ...graphOf(latest), nodes: { ...latest.nodes, [nodeId]: node } })
+  // Exam sync also fills the goal question bank; keep those additions when rebasing onto a newer store.
+  const bank = synced.questionBank ? mergeQuestionBankMaps(latest.questionBank, synced.questionBank) : latest.questionBank
+  return bank ? { ...rebased, questionBank: bank } : rebased
 }
 
 export function createAgentOps(deps: AgentOpsDeps): AgentOps {

@@ -17,6 +17,7 @@ import type { LearnStore, MemoryItem, RelayBook } from '../types'
 import { emptyMemoryStore, LEGACY_MEMORY_AGENT } from '../memory'
 import { isSafeAgentId } from '../../agent/agentPaths'
 import { normalizeRelayBook } from '../../lib/relayStore'
+import { normalizeQuestionBankItems, type QuestionBankItem } from '../questionBank'
 import { roleOfConversation } from '../roleWork/roles'
 import {
   AGENTS_DIR,
@@ -24,6 +25,7 @@ import {
   goalChatPath,
   goalMethodPath,
   goalMindPath,
+  goalQuestionBankPath,
   goalRelayPath,
   goalStaticManifestPath,
   goalWorkflowPath,
@@ -37,6 +39,8 @@ export interface GoalSidecars {
   workflows?: NonNullable<LearnStore['workflows']>['byGoal'][string]
   resources?: LearnStore['resources'][string]
   relay?: RelayBook
+  /** Goal-level flat question bank (question-bank.json); absent when empty. */
+  questionBank?: QuestionBankItem[]
 }
 
 export interface SidecarStorage {
@@ -72,6 +76,9 @@ export function goalSidecarTexts(store: LearnStore, goalId: string): Map<string,
 
   const relay = store.relay?.[goalId] ?? {}
   if (Object.keys(relay).length) files.set(goalRelayPath(goalId), json({ version: 1, records: relay }))
+
+  const questions = store.questionBank?.[goalId] ?? []
+  if (questions.length) files.set(goalQuestionBankPath(goalId), json({ version: 1, questions }))
   return files
 }
 
@@ -136,6 +143,8 @@ export async function readGoalSidecars(storage: SidecarStorage, goalId: string):
   const resources = await storage.readJson<{ resources?: GoalSidecars['resources'] }>(goalStaticManifestPath(goalId))
   const relay = await storage.readJson<{ records?: RelayBook }>(goalRelayPath(goalId))
   const relayBook = relay?.records ? normalizeRelayBook(relay.records) : undefined
+  const questionBankFile = await storage.readJson<{ questions?: unknown }>(goalQuestionBankPath(goalId))
+  const questionBank = normalizeQuestionBankItems(questionBankFile?.questions)
   return {
     ...(chat?.conversations?.length ? { conversations: chat.conversations } : {}),
     ...(workMemory && Object.keys(workMemory).length ? { workMemory } : {}),
@@ -143,6 +152,7 @@ export async function readGoalSidecars(storage: SidecarStorage, goalId: string):
     ...(workflow?.workflows?.length ? { workflows: workflow.workflows } : {}),
     ...(resources?.resources?.length ? { resources: resources.resources } : {}),
     ...(relayBook && Object.keys(relayBook).length ? { relay: relayBook } : {}),
+    ...(questionBank.length ? { questionBank } : {}),
   }
 }
 
@@ -167,6 +177,9 @@ export function mergeGoalSidecars(store: LearnStore, goalId: string, side: GoalS
   if (side.resources?.length) next = { ...next, resources: { ...next.resources, [goalId]: side.resources } }
   if (side.relay && Object.keys(side.relay).length) {
     next = { ...next, relay: { ...(next.relay ?? {}), [goalId]: side.relay } }
+  }
+  if (side.questionBank?.length) {
+    next = { ...next, questionBank: { ...(next.questionBank ?? {}), [goalId]: side.questionBank } }
   }
   return next
 }

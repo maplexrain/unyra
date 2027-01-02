@@ -10,7 +10,7 @@
 import { useMemo, useState } from 'react'
 import { Clock, FileQuestion, Play } from 'lucide-react'
 import type { Exam, ExamQuestion } from '../../learn/exam'
-import { EXAM_KIND_LABEL, EXAM_LEVEL_LABEL, QUESTION_TYPE_LABEL, examTotalPoints } from '../../learn/exam'
+import { EXAM_KIND_LABEL, EXAM_LEVEL_LABEL, QUESTION_TYPE_LABEL, examTotalPoints, optionLetterOf } from '../../learn/exam'
 import { renderInline } from '../../lib/markdown'
 import { t, useLocale } from '../../i18n'
 
@@ -62,6 +62,15 @@ function ExamQuestionPreview({
         className="mt-2.5 text-[13px] leading-[1.75] text-ink-strong"
         dangerouslySetInnerHTML={{ __html: stemHtml }}
       />
+      {question.tags?.length ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1" data-question-tags>
+          {question.tags.map((tag) => (
+            <span key={tag} className="rounded bg-line/40 px-1.5 py-0.5 text-[10px] text-ink-soft">
+              #{tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {question.image && (
         <div
@@ -95,10 +104,10 @@ function ExamQuestionPreview({
         </div>
       ) : (
         <div className="mt-3 flex flex-col gap-1.5">
-          {options.map((o) => (
-            <div key={o.id} className="flex select-none items-start gap-2.5 px-1 py-1.5 text-[13px] text-ink">
+          {options.map((o, idx) => (
+            <div key={idx} className="flex select-none items-start gap-2.5 px-1 py-1.5 text-[13px] text-ink">
               <span className="flex h-5 w-5 shrink-0 items-center justify-center text-[11px] font-bold text-ink-faint">
-                {o.id}
+                {optionLetterOf(idx)}
               </span>
               <div
                 className="min-w-0 flex-1 leading-snug"

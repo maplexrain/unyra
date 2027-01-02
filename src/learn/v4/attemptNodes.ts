@@ -77,14 +77,27 @@ export function attemptNodeOf(store: LearnStore, attemptId: string): NodeRecord<
   return (node && attemptData(node) ? (node as NodeRecord<'file'>) : null) ?? null
 }
 
-function fileNameOf(doc: AttemptDoc, ordinal: number): string {
-  const stem = doc.title
+function attemptStem(title: string): string {
+  return title
     .trim()
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
     .replace(/\s+/g, ' ')
     .replace(/[. ]+$/g, '')
     .slice(0, 64)
-  return t('{0}-attempt-{1}.html', stem || t('Untitled exam'), ordinal)
+}
+
+/** Real HTML file name for an attempt record under a given exam title */
+export function attemptFileName(examTitle: string, ordinal: number): string {
+  return t('{0}-attempt-{1}.html', attemptStem(examTitle) || t('Untitled exam'), ordinal)
+}
+
+/** Node title shown on the card for an attempt record */
+export function attemptNodeTitle(examTitle: string, ordinal: number): string {
+  return t('{0} · Attempt {1}', examTitle, ordinal)
+}
+
+function fileNameOf(doc: AttemptDoc, ordinal: number): string {
+  return attemptFileName(doc.title, ordinal)
 }
 
 /** Write the document tree's HTML to the file pointed to by the node URL (failure only warns: node data is already readable, the on-disk file can be rewritten) */
@@ -144,7 +157,7 @@ export function saveAttemptDocInStore(
     attemptId: doc.attemptId,
     attemptDoc: doc,
   }
-  const title = t('{0} · Attempt {1}', doc.title, ordinal)
+  const title = attemptNodeTitle(doc.title, ordinal)
 
   if (existing) {
     const res = updateNode(sliceOf(store), id, { data: payload, title })

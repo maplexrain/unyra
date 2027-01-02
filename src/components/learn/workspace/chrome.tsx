@@ -107,7 +107,7 @@ export function Topbar({
         pointer-events-none guarantees it eats no clicks — it is light, not a control.
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
-      {/* Three blocks: left identity area shrinks to the logo so tabs sit right beside it / middle tabs by content width / right side shrinks to content. */}
+      {/* Three blocks: left identity area shrinks to the logo; the middle tabs slot is pushed 65px further right so the settings entry has extra breathing room from the logo / middle tabs by content width / right side shrinks to content. */}
       <div className="flex shrink-0 items-center gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
@@ -125,7 +125,7 @@ export function Topbar({
         // The global no-drag fallback only recognizes button/a/input/role=button, not role=tab,
         // so this strip must declare no-drag itself, otherwise pressing a tab would be treated as dragging the window.
         // items-stretch: the tab bar fills the top bar's 40px.
-        className="topbar-tabs no-drag flex min-w-0 max-w-full flex-initial items-stretch self-stretch"
+        className="topbar-tabs no-drag ml-[65px] flex min-w-0 max-w-full flex-initial items-stretch self-stretch"
       />
 
       {/* No app-page entry hangs after the middle of the tab bar: settings / agent are already 'tab-looking

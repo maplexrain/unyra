@@ -40,6 +40,7 @@ import {
 import { nodeById, prereqIds } from '../../../learn/v4/view'
 import { getNodeOfKind } from '../../../learn/v4/selectors'
 import { attemptNodeId } from '../../../learn/v4/attemptNodes'
+import { formatQuestionBankPayload } from '../../../learn/questionBank'
 import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import type { GradePayload } from '../../../learn/v4/examOps'
 import type { CreateExamPayload, ExamToolDeps } from '../../../agent/tools'
@@ -280,6 +281,22 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
         ...(effective ? { attemptId: effective } : {}),
         ...(typeof q.offset === 'number' ? { offset: q.offset } : {}),
         ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+      })
+    },
+
+    /** Read-only bank lookup so the examiner can reference what the goal already has before authoring. */
+    readQuestionBank: (query) => {
+      const s = getLatest()
+      const goalId = nodeById(s, nodeId)?.goalId ?? s.activeGoalId
+      const q = query ?? {}
+      const text = (key: string) => (typeof q[key] === 'string' ? (q[key] as string) : undefined)
+      const num = (key: string) => (typeof q[key] === 'number' ? (q[key] as number) : undefined)
+      return formatQuestionBankPayload(s.questionBank?.[goalId ?? ''] ?? [], {
+        tag: text('tag'),
+        type: text('type'),
+        search: text('search'),
+        offset: num('offset'),
+        limit: num('limit'),
       })
     },
 

@@ -29,6 +29,8 @@ export const METHOD_FILE = 'method.json'
 export const WORKFLOW_FILE = 'workflow.json'
 /** 数据中转站（目标级共享）；旧版为 tmp.json，已不再读取 */
 export const RELAY_FILE = 'relay.json'
+/** Goal-level question bank: `goals/{goalId}/question-bank.json` */
+export const QUESTION_BANK_FILE = 'question-bank.json'
 export const STATIC_MANIFEST_FILE = 'manifest.json'
 /** Sidecar for conversations without a goal binding (unassociated direct + goal-less group chats), under the owning agent's directory */
 export const AGENT_CHAT_FILE = CHAT_FILE
@@ -113,6 +115,11 @@ export function goalWorkflowPath(goalId: string): string {
 /** 数据中转站：`goals/{goalId}/relay.json` */
 export function goalRelayPath(goalId: string): string {
   return `${goalDir(goalId)}/${RELAY_FILE}`
+}
+
+/** Question bank: `goals/{goalId}/question-bank.json` */
+export function goalQuestionBankPath(goalId: string): string {
+  return `${goalDir(goalId)}/${QUESTION_BANK_FILE}`
 }
 
 /** Static resource manifest: `goals/{goalId}/static/manifest.json` */

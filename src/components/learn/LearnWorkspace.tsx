@@ -80,14 +80,15 @@ import { nodeDocRel } from '../../learn/store'
 import { openViewerSourceInTab } from './workspace/superSource'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
 import ExportDialog from './ExportDialog'
-import StructOverlay from './workspace/StructOverlay'
+import WorkspaceWindow from './workspace/WorkspaceWindow'
+import { useWorkspaceWindow } from './workspace/useWorkspaceWindow'
+import { useGoalWindows } from './workspace/useGoalWindows'
 import { useVimGlobalTabOps } from './workspace/useVimGlobalTabOps'
 import { queueOf, shouldEnqueue } from '../../learn/agentQueue'
 import { nodeDocPath } from '../../learn/store/assets'
 import { createNodeDocImageResolver, type LocalImageResolver } from '../../lib/docImages'
 import { revealLocalFile, revealPath } from '../../lib/storage'
 import { useAppearance } from '../../lib/appearance'
-import GlobalResourceExplorer, { TOGGLE_EXPLORER_EVENT } from './resource-explorer/GlobalResourceExplorer'
 import { useLearnStore } from '../../learn/useLearnStore'
 import { deadSuperTabIds } from '../../learn/nodeTab'
 import { syncProxyHosts } from '../../ai/http'
@@ -153,7 +154,6 @@ import type { AgentSlotDeps } from './workspace/AgentSlot'
 import { useHostWiring } from './workspace/useHostWiring'
 import { GroupBodyHost } from './workspace/GroupBodyHost'
 import { useTabOpening, waitForAgentWebTabReady } from './workspace/useTabOpening'
-import { useStructOverlay } from './workspace/useStructOverlay'
 import { useChipOpening } from './workspace/useChipOpening'
 import { useMouseNavTabs } from './workspace/useMouseNavTabs'
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts'
@@ -273,17 +273,11 @@ export default function LearnWorkspace({
     null
   const activeGoalId = activeGoal?.id ?? null
   /*
-   * Open / close state of the node-universe overlay (entry/exit, double-click Ctrl, shortcut, top-bar
-   * button share one set). With a non-outline current tab, the key pops this goal's universe into an
-   * overlay above the document area; press again or Esc to retract.
+   * Unified workspace window (resource explorer / topology / question bank / glossary): one
+   * open-close state shared by double Ctrl, shortcuts and the group-chat toolbar entries.
    */
-  const {
-    goalId: structOverlayGoal,
-    open: structOverlayOpen,
-    closing: structOverlayClosing,
-    openGoal: openStructOverlayForGoal,
-    close: closeStructOverlay,
-  } = useStructOverlay({ activeTab, store, activeGoalId, onToast })
+  const workspaceWindow = useWorkspaceWindow({ activeTab, store, activeGoalId, onToast })
+  const openStructOverlayForGoal = workspaceWindow.openTopology
   /* ---------- Utility toolbox: screen capture (see workspace/useScreenshotTool) ---------- */
   const { screenshotImage, setScreenshotImage, handleStartScreenshot } = useScreenshotTool({ onToast })
 
@@ -1157,7 +1151,7 @@ export default function LearnWorkspace({
     setExamDeleteStage,
     pushUndo,
   })
-
+  const goalWindows = useGoalWindows({ store, getLatest, set, openView: workspaceWindow.openView })
   /* ---------- Paper / lesson files: card summaries take .exam.xml / .lesson.xml as the source of truth, backfilled into cache in the background ---------- */
   useFileContentHydration({ store, set, getLatest })
 
@@ -1271,10 +1265,10 @@ export default function LearnWorkspace({
     newExam,
     shouldWaitInLine,
     onCreateGoal: startCreatingGoal,
-    onToggleExplorer: () => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT)),
-    onOpenTopology: openStructOverlayForGoal,
+    onToggleExplorer: workspaceWindow.openResources,
+    onOpenTopology: workspaceWindow.openTopology,
+    ...goalWindows.actions,
   }
-
   /**
    * Layout tree → DOM.
    *
@@ -1498,22 +1492,28 @@ export default function LearnWorkspace({
         />
       )}
 
-      {/* Node universe overlay: Tab pops in / retracts (see toggleStructOverlay above); it stays mounted after closing, so the camera and browsing position aren't lost */}
-      {structOverlayGoal && (
-        <StructOverlay
-          goalId={structOverlayGoal}
-          open={structOverlayOpen}
+      {/* Unified workspace window: resources / topology / question bank / glossary tabs, kept mounted after first open */}
+      {workspaceWindow.goalId && (
+        <WorkspaceWindow
+          goalId={workspaceWindow.goalId}
+          view={workspaceWindow.view}
+          open={workspaceWindow.open}
+          closing={workspaceWindow.closing}
+          onViewChange={workspaceWindow.setView}
+          onClose={workspaceWindow.close}
           store={store}
+          getLatest={getLatest}
+          set={set}
+          openTab={openTab}
+          onToast={onToast}
+          canvasChannel={canvasChannel}
+          onNewGoal={startCreatingGoal}
+          onDeleteGoal={removeGoalNow}
           onChangeStructure={updateStructure}
           docs={explorerDocs}
           exams={explorerExams}
-          channel={canvasChannel}
-          onToast={onToast}
-          onClose={closeStructOverlay}
-          closing={structOverlayClosing}
         />
       )}
-
       {/* Screenshot tool fullscreen action overlay (WebUI mode) */}
       {screenshotImage && (
         <ScreenshotModal
@@ -1535,9 +1535,6 @@ export default function LearnWorkspace({
           onToast={onToast}
         />
       )}
-      {/* Global floating explorer: doesn't occupy layout; toggled from goal group chats / Alt+R */}
-      <GlobalResourceExplorer store={store} onOpenTab={openTab} onPreviewTab={(ref) => openTab(ref, undefined, { activity: true })}
-        onNewGoal={startCreatingGoal} onDeleteGoal={removeGoalNow} onStoreChange={set} onToast={onToast} />
       {isDraggingFile && (
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">
           <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-card border border-line-strong shadow-xl">

@@ -11,6 +11,7 @@ agent: "examiner"
 <exam version="1" kind="openbook" level="medium" minutes="0" title="Paper title (optional, recommended)">
   <question id="q1" type="fill" points="2">
     <stem><![CDATA[In the materials, the ε-δ definition of a limit requires: for every given ____, there exists a positive number δ.]]></stem>
+    <tags><tag><![CDATA[limits]]></tag><tag><![CDATA[ε-δ definition]]></tag></tags>
     <answer><![CDATA[positive number ε]]></answer>
     <rubric><![CDATA[The answer comes verbatim from the material passage "for every given positive number ε"; the blank must match the same contiguous snippet.]]></rubric>
   </question>
@@ -20,6 +21,7 @@ Conventions:
 - Root tag exam (unyra-exam / paper also accepted); kind must be openbook; level = easy|medium|hard|extreme.
 - minutes is optional. Omit it or write 0 for an untimed open-book paper; a positive limit is allowed but must be at least question count × 2.
 - Every question must be type="fill". No single / multiple / truefalse / short.
+- Every question carries 1–4 short topic tags in <tags><tag>…</tag></tags>.
 - Every stem contains exactly one blank marker: four underscores `____`. Do not put the blank inside a LaTeX formula or split a formula across it.
 - answer holds one or more accepted strings. Each string is a **verbatim, contiguous snippet that literally appears in the learner's source material**. Never paraphrase, summarize, translate, reorder, or "fix" the wording.
 - Answers are plain display text: no Markdown (`**`, backticks), no LaTeX (`$`, `\frac`), no line breaks. At least 2 characters.

@@ -23,6 +23,7 @@
 import type { Exam, ExamAttempt, ExamMatchError, ExamQuestion, ExamResultItem } from './types'
 import { attemptScore } from './view'
 import { examTotalPoints } from './grade'
+import { normalizeContentText, optionLetterOf } from './optionContent'
 import { getLocale, t } from '../../i18n'
 import { Marked } from 'marked'
 import markedKatex from 'marked-katex-extension'
@@ -39,6 +40,7 @@ export interface AttemptDocQuestion {
   type: ExamQuestion['type']
   points: number
   stem: string
+  tags?: string[]
   options?: Array<{ id: string; text: string }>
   referenceAnswer?: string[]
   rubric?: string
@@ -99,6 +101,7 @@ export function buildAttemptDoc(exam: Exam, attempt: ExamAttempt): AttemptDoc {
       type: q.type,
       points: q.points,
       stem: q.stem,
+      ...(q.tags?.length ? { tags: [...q.tags] } : {}),
       ...(q.options?.length ? { options: q.options.map((o) => ({ id: o.id, text: o.text })) } : {}),
       ...(q.answer?.length ? { referenceAnswer: q.answer } : {}),
       ...(q.rubric ? { rubric: q.rubric } : {}),
@@ -164,6 +167,7 @@ export function paperOfAttemptDoc(doc: AttemptDoc): Exam {
       id: q.id,
       type: q.type,
       stem: q.stem,
+      ...(q.tags?.length ? { tags: [...q.tags] } : {}),
       ...(q.options?.length ? { options: q.options } : {}),
       ...(q.referenceAnswer?.length ? { answer: q.referenceAnswer } : {}),
       ...(q.rubric ? { rubric: q.rubric } : {}),
@@ -423,7 +427,7 @@ const TYPE_TEXT: Record<string, string> = {
   short: 'Short answer',
 }
 
-/** Answer text for one question: options are shown by id as "A. option text" */
+/** Answer text for one question: options are shown by display letter as "A. option text" (values may be content or legacy ids) */
 function answerTextOf(q: AttemptDocQuestion): string {
   if (q.answer.text) return q.answer.text
   const listSep = getLocale() === 'zh' ? '、' : ', '
@@ -431,9 +435,14 @@ function answerTextOf(q: AttemptDocQuestion): string {
   if (q.answer.value.length) {
     if (!q.options?.length) return q.answer.value.join(listSep)
     return q.answer.value
-      .map((id) => {
-        const opt = q.options!.find((o) => o.id === id)
-        return opt ? `${opt.id}. ${opt.text}` : id
+      .map((value) => {
+        const key = normalizeContentText(value)
+        const idx = q.options!.findIndex(
+          (o) => normalizeContentText(o.text) === key || normalizeContentText(o.id) === key,
+        )
+        if (idx < 0) return value
+        const opt = q.options![idx]
+        return `${optionLetterOf(idx)}. ${opt.text}`
       })
       .join(optionSep)
   }
@@ -461,8 +470,11 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
             : `<span class="tag bad">${esc(t('Incorrect {0}/{1}', r.score, r.maxScore))}</span>`
       const opts = q.options?.length
         ? `<ul class="options">${q.options
-            .map((o) => `<li><b>${esc(o.id)}</b>${rich(o.text)}</li>`)
+            .map((o, index) => `<li><b>${esc(optionLetterOf(index))}</b>${rich(o.text)}</li>`)
             .join('')}</ul>`
+        : ''
+      const tags = q.tags?.length
+        ? `<div class="qtags">${q.tags.map((tag) => `<span>#${esc(tag)}</span>`).join('')}</div>`
         : ''
       const ref = q.referenceAnswer?.length
         ? `<div class="ref"><span>${esc(t('Reference answer'))}</span>${rich(q.referenceAnswer.join(listSep))}</div>`
@@ -481,6 +493,7 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
       return `<section class="q" id="q${q.index}" data-qid="${esc(q.id)}">
   <header><span class="no">${q.index}</span><span class="meta">${esc(meta)}</span>${verdict}</header>
   <div class="stem">${rich(q.stem)}</div>
+  ${tags}
   ${opts}
   <div class="ans"><span>${esc(t('Answer'))}</span>${rich(answerTextOf(q))}</div>
   ${ref}
@@ -523,6 +536,8 @@ export function attemptDocToHtml(doc: AttemptDoc): string {
   .tag.pending { background: #f2eee4; color: #7a7264; }
   .stem { margin: 8px 0 6px; }
   .options { margin: 6px 0 4px; padding-left: 18px; color: #55504a; }
+  .qtags { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+  .qtags span { border-radius: 999px; background: #f2eee4; padding: 1px 7px; font-size: 11px; color: #7a7264; }
   .options li { margin: 2px 0; }
   /* 选项正文是渲染过的 Markdown：段落要回到行内，否则每个选项都被撑成两行 */
   .options li p { display: inline; margin: 0; }

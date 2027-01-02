@@ -49,7 +49,6 @@ import type { GroupBodyCtx } from './GroupBodyCtx'
 import { stripAppPages } from './groupTabBar'
 import { AppPageEntries, appPageKindOfTab, type AppPageKind } from './AppPageEntries'
 import { AppPageStage } from './AppPageStage'
-import { GroupKnowledgeTab } from './GroupKnowledgeTab'
 import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderWorkspaceTabBar } from './workspaceTabBar'
@@ -297,7 +296,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       hasGoal={Boolean(activeGoalId)}
       onOpenSettings={() => openSettingsTab(openTab)}
       onOpenAgentTeam={() => openTeamPage({ tabs: group?.tabs, activeGoalId, activateTab, openTab })}
-      onOpenKnowledge={() => openTab({ kind: 'knowledge' })}
       onOpenUnread={(entry) =>
         openUnreadEntry(entry, {
           tabs: group?.tabs, activeGoalId, activateTab, openTab,
@@ -460,10 +458,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             */
             <UsagePanel />
           ) : gTab?.ref.kind === 'knowledge' ? (
-            /*
-              Knowledge base: drawn by the app-page stage below, together with settings / agents —
-              all three are fixed app pages and share one carousel transition (AppPageStage).
-            */
+            /* Legacy Glossary tab is retired and cleaned from saved workspaces; definitions open as an overlay window. */
             null
           ) : gTab?.ref.kind === 'video' ? (
             /*
@@ -809,14 +804,11 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
         })}
 
         {/*
-          Fixed app pages (Settings / Agents / Glossary): one carousel stage, see AppPageStage.
+          Fixed app pages (Settings / Agents): one carousel stage, see AppPageStage.
 
           The agents page is keep-alive (switching only hides it, never unmounts: running chats,
           drafts and scroll survive), settings mounts only while shown so the panel does not
-          re-render inside display:none, and the glossary page is mounted the same way. The stage
-          keeps the outgoing page for the length of the slide, so a switch among the three reads
-          as one flat push; in side-pane shape the stage is only the chat column's host (the
-          right column belongs to the pane's own tab) and slides are off.
+          re-render inside display:none. The Glossary page is retired (now a toolbar-opened window).
         */}
         <AppPageStage
           active={appActiveKind}
@@ -825,7 +817,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           present={{
             settings: gVisibleTabs.some((t) => t.ref.kind === 'settings'),
             agentTeam: gAgentTeamTabs.length > 0,
-            knowledge: gVisibleTabs.some((t) => t.ref.kind === 'knowledge'),
+            // The Glossary page is retired; definitions now open as a topology-style window from the group chat toolbar.
+            knowledge: false,
           }}
           render={(kind, shownTabId) =>
             kind === 'agentTeam' ? (
@@ -844,17 +837,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               })
             ) : kind === 'settings' ? (
               <SettingsTabLayer tabs={gVisibleTabs.filter((t) => t.ref.kind === 'settings')} activeId={shownTabId} ctx={ctx} />
-            ) : (
-              <GroupKnowledgeTab
-                store={store}
-                goalId={activeGoalId}
-                getLatest={getLatest}
-                set={set}
-                openTab={openTab}
-                onToast={onToast}
-                canvasChannel={canvasChannel}
-              />
-            )
+            ) : null
           }
         />
 

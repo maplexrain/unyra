@@ -877,6 +877,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                   onDeleteGroup: () => { if (activeGroupId) groupAdmin.deleteGroup(activeGroupId) },
                   onToggleExplorer: deps.onToggleExplorer,
                   onOpenTopology: deps.onOpenTopology,
+                  onOpenQuestionBank: deps.onOpenQuestionBank,
+                  onOpenGlossary: deps.onOpenGlossary,
                   onToast,
                 }}
                 onRenameGroup={(name) => { if (activeGroupId) groupAdmin.renameGroup(activeGroupId, name) }}

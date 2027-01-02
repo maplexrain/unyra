@@ -1,5 +1,6 @@
 /**
- * Carousel stage for the three fixed app pages: Settings / Agents / Glossary.
+ * Carousel stage for the fixed app pages: Settings / Agents (the Glossary page used to live here
+ * too, but definitions now open as a topology-style window from the group chat toolbar).
  *
  * Why a stage: those three are one kind of page ("app pages" — top-bar entries, not document
  * tabs), but they were three unrelated layers: the agents page a keep-alive div, settings
