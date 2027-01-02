@@ -27,6 +27,7 @@ import { patchExternalAgentProfile, resetExternalAgentProfile, updateExternalAge
 import type { PromptFileSettings } from './promptFiles'
 import { t } from '../i18n'
 import {
+  AGENT_CREATOR_ENABLED,
   AGENT_ROLE_IDS,
   AGENT_VOICES,
   LEGACY_VOICE_ALIAS,
@@ -68,8 +69,13 @@ export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examin
 /** Whether a stored conversation belongs to a retired role that has no successor (dropped on load) */
 export function isRetiredVoiceConversation(conv: { voice?: string; id?: string } | null | undefined): boolean {
   const voice = conv?.voice?.trim()
-  if (voice && RETIRED_AGENT_VOICES.has(voice)) return true
   const seg = /^(?:cv|dv):([a-z]+):/.exec(conv?.id ?? '')?.[1]
+  // AgentCreator is hidden for now. Its local/test conversations must not fall through to the
+  // tutor fallback (that made tutor reload the same conversation from two sidecar files every
+  // boot until the session list had duplicate ids). Drop them on load while hidden; old files
+  // stay on disk so re-enabling the switch can recover them.
+  if (!AGENT_CREATOR_ENABLED && (voice === 'creator' || seg === 'creator')) return true
+  if (voice && RETIRED_AGENT_VOICES.has(voice)) return true
   return Boolean(seg && RETIRED_AGENT_VOICES.has(seg))
 }
 

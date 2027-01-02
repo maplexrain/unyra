@@ -232,9 +232,15 @@ function normalizeStatic(raw: unknown, goalIds: ReadonlySet<string>): Record<str
 
 function normalizeConversations(raw: unknown, goals: Set<string>, nodes: Record<string, NodeRecord>): Conversation[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .map((c) => normalizeConversation(c, goals, (id) => nodes[id]?.goalId ?? ''))
-    .filter((c): c is Conversation => !!c)
+  const out: Conversation[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    const conv = normalizeConversation(item, goals, (id) => nodes[id]?.goalId ?? '')
+    if (!conv || seen.has(conv.id)) continue
+    seen.add(conv.id)
+    out.push(conv)
+  }
+  return out
 }
 
 function normalizeFavoritesRaw(raw: unknown, nodeIds: ReadonlySet<string>): LearnStore['favorites'] {

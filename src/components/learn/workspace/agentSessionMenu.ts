@@ -39,8 +39,13 @@ export function buildAgentSessionMenu(
     activeGroupId?: string | null
   },
 ): SessionMenu {
+  const seenConversations = new Set<string>()
   const conversations = agentConversations(store, agentId)
-    .filter((conv) => !conv.groupId)
+    .filter((conv) => {
+      if (conv.groupId || seenConversations.has(conv.id)) return false
+      seenConversations.add(conv.id)
+      return true
+    })
     .map((conv) => ({
       id: conv.id,
       label: conversationLabel(store, conv),

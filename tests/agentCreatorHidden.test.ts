@@ -10,6 +10,13 @@ import { listRegisteredAgents } from '../src/agent/agentListing'
 import { DEFAULT_AGENT_SETTINGS } from '../src/agent/settings'
 import { normalizePromptFileSettings } from '../src/agent/promptFiles'
 import { buildGroupTriageSystemPrompt } from '../src/learn/roleWork/groupTriage'
+import { isRetiredVoiceConversation } from '../src/agent/agentProfile'
+import { agentConversations, roleOfConversation } from '../src/learn/roleWork/roles'
+import { emptyLearnStore } from '../src/learn/store/empty'
+import { normalizeLearnStore } from '../src/learn/store/normalize'
+import { mergeConversations, readAgentConversations } from '../src/learn/v4/sidecars'
+import { buildAgentSessionMenu } from '../src/components/learn/workspace/agentSessionMenu'
+import type { Conversation } from '../src/agent/types'
 
 describe('AgentCreator hidden behind AGENT_CREATOR_ENABLED', () => {
   it('is absent from the active built-in role list, roster order and default group members', () => {
@@ -38,5 +45,49 @@ describe('AgentCreator hidden behind AGENT_CREATOR_ENABLED', () => {
     const prompt = buildGroupTriageSystemPrompt([])
     expect(prompt).not.toContain('creator')
     expect(prompt).toContain('tutor')
+  })
+
+  it('drops hidden creator conversations instead of letting tutor claim them', () => {
+    const id = '142a93fd-7279-4589-9643-0b2deb359780'
+    const conv = { id, voice: 'creator', messages: [], createdAt: 1, updatedAt: 2 } as unknown as Conversation
+    expect(isRetiredVoiceConversation(conv)).toBe(true)
+    // Even when inspected directly, a creator conversation is never reclassified as tutor.
+    expect(roleOfConversation(conv)).toBe('creator')
+
+    const normalized = normalizeLearnStore({
+      ...emptyLearnStore(),
+      conversations: [conv, { ...conv }],
+      activeConversationId: id,
+      agentTabs: [{ kind: 'conv', conversationId: id }],
+      agentActiveTab: `cv:${id}`,
+    })!
+    expect(normalized.conversations).toEqual([])
+    expect(normalized.activeConversationId).toBeNull()
+    expect(normalized.agentTabs ?? []).toEqual([])
+  })
+
+  it('dedupes conversation ids across sidecars, store normalization and the session menu', async () => {
+    const conv = { id: 'tutor-direct-1', voice: 'tutor', messages: [], createdAt: 1, updatedAt: 2 } as unknown as Conversation
+    const base = emptyLearnStore()
+
+    expect(mergeConversations(base, [conv, { ...conv }]).conversations).toHaveLength(1)
+
+    const storage = {
+      listDir: async () => [
+        { name: 'creator', dir: true },
+        { name: 'tutor', dir: true },
+      ],
+      readJson: async <T,>(rel: string) =>
+        ({ conversations: rel.includes('/creator/') ? [conv] : [conv, { ...conv }] }) as unknown as T,
+    }
+    expect(await readAgentConversations(storage)).toHaveLength(1)
+
+    const duplicated = { ...base, conversations: [conv, { ...conv }] }
+    expect(agentConversations(duplicated, 'tutor')).toHaveLength(1)
+    const menu = buildAgentSessionMenu(duplicated, 'tutor', conv.id, {
+      openConversation: () => {},
+      newDirectConversation: () => {},
+    })
+    expect(menu.conversations.map((c) => c.id)).toEqual([conv.id])
   })
 })
