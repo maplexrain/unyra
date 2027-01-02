@@ -11,7 +11,7 @@
  * Only pure types and normalization live here; no prompt content is imported. Runtime assembly
  * is in learn/ai/promptFiles.
  */
-import type { AgentProfileId } from './agentSchema'
+import { AGENT_ROLE_IDS, type AgentProfileId } from './agentSchema'
 
 export type PromptFileLayer = 'role' | 'work'
 
@@ -29,11 +29,7 @@ export interface PromptFileSettings {
 
 export const DEFAULT_PROMPT_FILE_SETTINGS: PromptFileSettings = {}
 
-const PROMPT_FILE_AGENTS: readonly AgentProfileId[] = [
-  'tutor',
-  'examiner',
-  'designer',
-]
+const PROMPT_FILE_AGENTS: readonly AgentProfileId[] = AGENT_ROLE_IDS
 
 function stringList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []

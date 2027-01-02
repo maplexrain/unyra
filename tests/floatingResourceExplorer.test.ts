@@ -213,7 +213,7 @@ describe('全局浮动资源管理器', () => {
     host.remove()
   })
 
-  it('少于两项的分类不显示分类夹；节点按种类平铺，不因 DAG 父子关系缩进', () => {
+  it('左侧目标列表、右侧文件网格；少于两项的分类不显示分类夹，节点按种类平铺', () => {
     const store = {
       goals: [
         { id: 'g1', title: '英语语法', question: '语法', rootNodeId: 'root', createdAt: 1, updatedAt: 1 },
@@ -249,11 +249,26 @@ describe('全局浮动资源管理器', () => {
     expect(folderLabels.some((x) => x.includes('静态资源'))).toBe(false)
     expect(folderLabels.some((x) => x.includes('试卷'))).toBe(false)
 
-    // Root and child docs are both top-level rows in the category: no indentation from the parent edge
-    const rows = [...host.querySelectorAll<HTMLButtonElement>('button[title]')]
+    // Windows Explorer-like layout: goal list on the left, the selected goal's files on the right
+    const goalsPane = host.querySelector<HTMLElement>('[data-explorer-goals]')!
+    const filesPane = host.querySelector<HTMLElement>('[data-explorer-files]')!
+    expect(goalsPane.parentElement).toBe(filesPane.parentElement)
+    expect(goalsPane.parentElement?.className).toContain('flex')
+    expect(goalsPane.className).toContain('border-r')
+    expect(goalsPane.className).toContain('shrink-0')
+    expect(filesPane.className).toContain('flex-1')
+    expect(filesPane.className).toContain('min-w-0')
+    const docGrid = filesPane.querySelector<HTMLElement>('[data-explorer-grid="doc"]')!
+    expect(docGrid.className).toContain('grid')
+    expect(docGrid.style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(104px, 1fr))')
+
+    // Root and child docs are both top-level tiles in the same grid: no indentation from the parent edge
+    const tiles = [...host.querySelectorAll<HTMLButtonElement>('button[data-explorer-item]')]
     for (const title of ['英语语法总纲', '从句']) {
-      const row = rows.find((b) => b.textContent?.includes(title))
-      expect(row?.style.paddingLeft).toBe('8px')
+      const tile = tiles.find((b) => b.textContent?.includes(title))
+      expect(tile).not.toBeUndefined()
+      expect(tile?.style.paddingLeft).toBe('')
+      expect(tile?.closest('[data-explorer-grid="doc"]')).not.toBeNull()
     }
 
     // Folder expand / collapse: content nodes are not unmounted; height animation uses the grid-template-rows transition

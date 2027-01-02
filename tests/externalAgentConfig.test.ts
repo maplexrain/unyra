@@ -12,6 +12,7 @@ import {
   getExternalAgents,
   hydrateExternalAgents,
 } from '../src/agent/externalAgentStore'
+import { createExternalAgentFromSpec } from '../src/agent/agentCreation'
 import { profileOf, resetAgentProfile, updateAgentProfile, updateAgentPromptFiles } from '../src/agent/agentProfile'
 import { loadAgentSettings } from '../src/agent/settings'
 import { copySharedPromptToAgent, hydratePromptFiles, promptFileIdOf } from '../src/agent/promptFileStore'
@@ -131,6 +132,61 @@ afterEach(async () => {
 })
 
 describe('外部 Agent 配置统一到 agents/<id>/', () => {
+  it('创建规格可一次写入简介、头像、基线角色与专属提示词，并立即进入名册', async () => {
+    const disk = await bootFresh()
+    const result = await createExternalAgentFromSpec({
+      name: '口语教练',
+      bio: '陪你练口语，纠正发音和表达',
+      rolePrompt: 'You are a patient spoken-English coach. Correct pronunciation and keep the learner speaking.',
+      avatar: 'spark',
+      baseRole: 'examiner',
+    })
+    expect(result.ok).toBe(true)
+    expect(result.agent).toMatchObject({
+      name: '口语教练',
+      bio: '陪你练口语，纠正发音和表达',
+      avatar: 'spark',
+      baseRole: 'examiner',
+    })
+    const id = result.agent!.id
+    await flushExternalAgentWrites()
+    expect(readDiskJson(disk, agentConfigPathOf(id))).toMatchObject({
+      name: '口语教练',
+      bio: '陪你练口语，纠正发音和表达',
+      avatar: 'spark',
+      baseRole: 'examiner',
+      prompts: [
+        {
+          id: 'role-prompt',
+          name: 'Role instructions',
+          layer: 'role',
+          content: 'You are a patient spoken-English coach. Correct pronunciation and keep the learner speaking.',
+        },
+      ],
+    })
+    expect(getExternalAgents().map((a) => a.id)).toContain(id)
+    expect(loadAgentSettings().profiles?.[id]).toMatchObject({
+      name: '口语教练',
+      bio: '陪你练口语，纠正发音和表达',
+      external: true,
+    })
+
+    // Invalid / missing catalog avatar falls back to the creator icon; unknown base role falls back to tutor
+    const fallback = await createExternalAgentFromSpec({
+      name: '笔记助手',
+      rolePrompt: 'You turn rough notes into clean outlines.',
+      avatar: 'not-a-real-avatar',
+      baseRole: 'researcher',
+    })
+    expect(fallback.ok).toBe(true)
+    expect(fallback.agent).toMatchObject({ avatar: 'spark', baseRole: 'tutor' })
+    expect(fallback.agent?.bio).toBe('You turn rough notes into clean outlines.')
+
+    expect(await createExternalAgentFromSpec(null)).toMatchObject({ ok: false })
+    expect(await createExternalAgentFromSpec({ name: '', rolePrompt: 'x' })).toMatchObject({ ok: false })
+    expect(await createExternalAgentFromSpec({ name: '空提示词', rolePrompt: '   ' })).toMatchObject({ ok: false })
+  })
+
   it('创建时只写目录：agent.json + prompts/ + assets/，setting.yaml 不出现外部 profile', async () => {
     const disk = await bootFresh()
     const created = await createExternalAgent('Writer')

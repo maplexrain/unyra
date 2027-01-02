@@ -7,7 +7,7 @@
 import { createElement, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { readUserImage } from '../../../lib/storage'
-import { agentAvatarIcon, agentAvatarImage } from './agentAvatars'
+import { AGENT_AVATAR_ICONS, agentAvatarIcon, agentAvatarImage } from './agentAvatars'
 
 /** External agent avatars live in the user data directory; read back as a data URL. The same path is read once only. */
 const USER_AVATAR_CACHE = new Map<string, string | null>()
@@ -25,7 +25,7 @@ export function AgentAvatarGlyph({
   iconClassName,
 }: {
   avatarId?: string
-  fallback: LucideIcon
+  fallback?: LucideIcon
   /** Icon avatar stroke size (lucide size). */
   size?: number
   /** Image avatar side length (px); defaults to size. */
@@ -76,5 +76,5 @@ export function AgentAvatarGlyph({
     )
   }
   // Picking the icon type at runtime goes through createElement (react-compiler's static-components rule does not recognize render-time component selection)
-  return createElement(agentAvatarIcon(avatarId, fallback), { size, className: iconClassName })
+  return createElement(agentAvatarIcon(avatarId, fallback ?? AGENT_AVATAR_ICONS.bot), { size, className: iconClassName })
 }

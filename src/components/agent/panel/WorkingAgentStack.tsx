@@ -7,6 +7,7 @@
  * level as the existing member avatars in the top bar, not like a button floating over the
  * composer.
  */
+import { Bot } from 'lucide-react'
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { t } from '../../../i18n'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
@@ -41,7 +42,7 @@ export function WorkingAgentStack({ agents }: { agents: WorkingAgent[] }) {
               <span className="relative flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg border border-line-strong bg-paper">
                 <AgentAvatarGlyph
                   avatarId={agent.avatarId}
-                  fallback={meta?.fallbackIcon}
+                  fallback={meta?.fallbackIcon ?? Bot}
                   size={14}
                   imgSize={24}
                   imgClassName="h-6 w-6 rounded-md"

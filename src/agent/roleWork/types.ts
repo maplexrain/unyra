@@ -6,6 +6,7 @@
  * receipts, shared by sandbox ops and host implementations.
  */
 import type { AgentProfileId, AgentVoice } from '../agentProfile'
+import { AGENT_VOICES } from '../agentSchema'
 import type {
   ChannelExtra,
   ChannelKind,
@@ -387,7 +388,7 @@ export type ChatChannelFilter = (kind: ChannelKind) => boolean
 
 /** Role channel address: an agent channel needs a legal role id */
 export function isAgentRoleId(value: string): value is AgentVoice {
-  return ['tutor', 'examiner', 'designer'].includes(value)
+  return (AGENT_VOICES as readonly string[]).includes(value)
 }
 
 /** Work session display name: unique within the role, default work-N */

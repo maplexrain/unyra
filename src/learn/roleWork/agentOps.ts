@@ -8,6 +8,7 @@
  */
 import { profileOf } from '../../agent/agentProfile'
 import { listRegisteredAgents } from '../../agent/agentListing'
+import { createExternalAgentFromSpec } from '../../agent/agentCreation'
 import { loadAgentSettings, type AgentSettings } from '../../agent/settings'
 import type { AgentListOps, SettingOps } from '../../agent/sandbox/types'
 import { AGENT_STRATEGY_SETTING_ID, agentStrategyViewOf } from '../../agent/strategy'
@@ -25,5 +26,8 @@ export function createAgentOps(deps: AgentOpsDeps): AgentListOps {
     strategies: () => agentStrategyViewOf(profileOf(loadAgentSettings(), deps.agentId)),
     setStrategy: (selection, description) =>
       deps.setting.set(AGENT_STRATEGY_SETTING_ID, selection as Record<string, unknown>, description),
+    ...(deps.agentId === 'creator'
+      ? { create: (input: unknown) => createExternalAgentFromSpec(input) }
+      : {}),
   }
 }

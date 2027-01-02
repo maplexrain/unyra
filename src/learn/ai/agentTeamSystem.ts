@@ -30,6 +30,11 @@ export function buildDesignerSystem(): string {
   return buildVoice('designer')
 }
 
+/** Agent creator role: create custom external agents from natural-language descriptions */
+export function buildCreatorSystem(): string {
+  return buildVoice('creator')
+}
+
 /* ---------- Unified per-voice entry ---------- */
 
 /** System prompt a voice receives on a new conversation (tutor goes through buildTeacherSystem; roles taking over the session are here) */
@@ -41,5 +46,7 @@ export function buildVoiceSystem(voice: AgentVoice): string {
       return buildExaminerSystem()
     case 'designer':
       return buildDesignerSystem()
+    case 'creator':
+      return buildCreatorSystem()
   }
 }

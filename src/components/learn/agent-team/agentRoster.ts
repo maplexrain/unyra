@@ -5,7 +5,8 @@
  * 'how the left column renders'.
  */
 
-import { GraduationCap, NotebookPen, Palette, type LucideIcon } from 'lucide-react'
+import { GraduationCap, NotebookPen, Palette, Sparkles, type LucideIcon } from 'lucide-react'
+import { AGENT_ROLE_IDS } from '../../../agent/agentSchema'
 import type { AgentTeamMode } from './conversationList'
 
 /** Latest activity for the roster subtitle: take the most recent by time among thinking / work / direct chat messages */
@@ -72,17 +73,22 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
     ringClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
     nameClass: 'text-ink-strong',
   },
+  creator: {
+    blurb: 'Agent creation · custom agents',
+    emptyHint: 'Describe the agent you want, and I will create it for you',
+    fallbackIcon: Sparkles,
+    avatarClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+    ringClass: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
+    nameClass: 'text-ink-strong',
+  },
 }
 
 /**
- * Display order in the left column (mentor / examiner / designer; free chat is not in the team
- * roster).
+ * Display order in the left column (mentor / examiner / designer / creator; free chat is not in
+ * the team roster).
  *
  * 2026-12-04: research turtle and repair turtle merged into mentor (user instruction); the
- * roster keeps three active roles (2026-12-28: the dispatcher role was removed).
+ * roster keeps three active roles (2026-12-28: the dispatcher role was removed; 2027-01-02:
+ * the agent creator role was added, then hidden behind AGENT_CREATOR_ENABLED).
  */
-export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = [
-  'tutor',
-  'examiner',
-  'designer',
-]
+export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = AGENT_ROLE_IDS

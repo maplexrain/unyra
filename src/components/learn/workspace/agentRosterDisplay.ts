@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { externalAgentAvatarRel, type ExternalAgentConfig } from '../../../agent/externalAgentStore'
 import type { AgentSettings } from '../../../agent/settings'
-import { agentAvatarIdOf, bioOf, profileOf } from '../../../agent/agentProfile'
+import { AGENT_AVATARS, agentAvatarIdOf, bioOf, profileOf } from '../../../agent/agentProfile'
 import { AGENT_ROSTER_ORDER } from '../agent-team/agentRoster'
 
 /**
@@ -34,9 +34,14 @@ export function useAgentRosterDisplay(
        * data root.
        */
       const profileAvatar = profileOf(agentSettings, agent.id).avatar?.trim()
-      const rel = profileAvatar
-        ? externalAgentAvatarRel(agent.id, profileAvatar)
-        : externalAgentAvatarRel(agent.id, agent.avatar)
+      const rawAvatar = profileAvatar || agent.avatar?.trim()
+      if (!rawAvatar) continue
+      // Catalog icon ids (e.g. 'spark', 'bot') are not files: keep them intact for AgentAvatarGlyph.
+      if (AGENT_AVATARS.some((a) => a.id === rawAvatar)) {
+        out[agent.id] = rawAvatar
+        continue
+      }
+      const rel = externalAgentAvatarRel(agent.id, rawAvatar)
       if (rel) out[agent.id] = rel
     }
     return out

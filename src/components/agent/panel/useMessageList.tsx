@@ -43,6 +43,11 @@ const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: st
     ready: 'Design agent is ready',
     body: 'Handles video classrooms and super labs (triggered by workflows or role dispatch), delivering visuals to spec',
   },
+  creator: {
+    ready: 'AgentCreator is ready',
+    body: 'Describe the agent you want; I will design its name, prompt, avatar, and capabilities, then add it to the roster',
+    suggestions: ['Create an oral English coach who corrects my pronunciation patiently', 'Make an agent that turns my notes into mind-map outlines'],
+  },
 }
 
 export function useMessageList({

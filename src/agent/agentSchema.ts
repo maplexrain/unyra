@@ -5,20 +5,28 @@
  * cycle through agentProfile / settings.
  */
 
-export type AgentProfileId = 'tutor' | 'examiner' | 'designer'
+export type AgentProfileId = 'tutor' | 'examiner' | 'designer' | 'creator'
 
 /** Team roles attached to the goal */
 export type AgentVoice = AgentProfileId
 
+/**
+ * Temporary feature switch: the built-in AgentCreator role and `api.agent.create` stay
+ * implemented, but are hidden from the active team/roster/group chat until opened again.
+ */
+export const AGENT_CREATOR_ENABLED = false
+
 /** All roles attached to the goal (tutor first: legacy data with no voice field falls back to it) */
-export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'examiner', 'designer']
+export const AGENT_VOICES: readonly AgentVoice[] = AGENT_CREATOR_ENABLED
+  ? ['tutor', 'examiner', 'designer', 'creator']
+  : ['tutor', 'examiner', 'designer']
 
 /**
  * The full built-in team role list (after role-work, one role per conversation, may carry several
  * works as needed). Order serves runtime traversal only; UI order see
  * components/learn/agent-team/agentRoster.
  */
-export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'examiner', 'designer']
+export const AGENT_ROLE_IDS: readonly AgentProfileId[] = AGENT_VOICES
 
 /**
  * Legacy aliases of retired voices: legacy data still carries their traces (voice segment of
