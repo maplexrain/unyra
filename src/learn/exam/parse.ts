@@ -2,7 +2,7 @@
 
 import type { ExamOption, ExamQuestion, ExamQuestionType } from './types'
 import { sanitizeExamSvg } from './svg'
-import { cleanTagList, matchOptionContent } from './optionContent'
+import { cleanTagList, matchOptionContent, normalizeContentText } from './optionContent'
 
 /* ---------- Exam input: recognize what can be recognized, and say clearly what it cannot ---------- */
 
@@ -260,6 +260,16 @@ function parseAnswer(
     }
     // Option content itself may contain commas (sets, coordinates…): try the whole item as one answer first.
     if (matchOption(item, type, options)) {
+      // Multiple-choice letter lists like "A、B" also look like the "A、content" prefixed form. When the
+      // whole item is not an exact option text/id and splitting yields several valid options, treat it as a list.
+      const exact = options.some(
+        (o) => normalizeContentText(o.text) === normalizeContentText(item) || normalizeContentText(o.id) === normalizeContentText(item),
+      )
+      const pieces = type === 'multiple' ? item.split(/[,，、;；/|]+/).map((piece) => piece.trim()).filter(Boolean) : []
+      if (!exact && pieces.length > 1 && pieces.every((piece) => matchOption(piece, type, options))) {
+        tokens.push(...pieces)
+        continue
+      }
       tokens.push(item.trim())
       continue
     }

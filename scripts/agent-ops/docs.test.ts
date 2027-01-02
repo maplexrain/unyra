@@ -261,6 +261,7 @@ export async function apiNameTests() {
     'relay.logs': "{ name: 'probe' }",
     'relay.remove': "'probe'",
     'exam.read': "''",
+    'exam.bank': '{ limit: 100 }',
     'exam.grade': '{ passed: true }',
     'exam.rotateSheet': '{ sheetIndex: 0, degrees: 90 }',
     'exam.previewCrop': "{ questionId: 'q1', box: [100, 50, 450, 950] }",
@@ -396,6 +397,7 @@ export async function apiNameTests() {
     // Stub: this group only checks 'is the name really registered'; behavior is covered by examTests and each case
     exam: {
       create: () => ({ ok: true, content: '（桩）' }),
+      bank: () => ({ ok: true, content: '（桩）' }),
       explain: () => ({ ok: true, content: '（桩）' }),
       read: () => ({ ok: true, content: '（桩）' }),
       grade: () => ({ ok: true, content: '（桩）' }),
