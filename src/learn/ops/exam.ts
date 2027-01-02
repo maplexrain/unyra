@@ -45,6 +45,10 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
     },
     // Reads do not check the phase: no paper is an answer, not a failure (see the explanation above)
     read: (query) => ({ ok: true, content: deps.readExam(query) }),
+    bank: (query) => ({
+      ok: true,
+      content: deps.readQuestionBank ? deps.readQuestionBank(query) : JSON.stringify({ count: 0, questions: [] }),
+    }),
     grade: (payload) => {
       if (!allow.includes('grade')) {
         return {

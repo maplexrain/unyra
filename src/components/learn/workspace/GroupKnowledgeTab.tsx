@@ -8,7 +8,11 @@ import type { GroupBodyCtx } from './GroupBodyCtx'
 type Props = Pick<
   GroupBodyCtx,
   'store' | 'getLatest' | 'set' | 'openTab' | 'onToast' | 'canvasChannel'
-> & { goalId: string | null }
+> & {
+  goalId: string | null
+  /** Called after a successful jump to the source (the overlay host closes its window). */
+  onAfterOpenSource?: () => void
+}
 
 /** Knowledge tab: entry deletion and 'open source and locate' must cover both the knowledge base and the original document marks. */
 export function GroupKnowledgeTab({
@@ -19,6 +23,7 @@ export function GroupKnowledgeTab({
   openTab,
   onToast,
   canvasChannel,
+  onAfterOpenSource,
 }: Props) {
   const removeKnowledgeItem = (item: GoalKnowledgeItem) => {
     if (!goalId) return
@@ -41,13 +46,16 @@ export function GroupKnowledgeTab({
     if (source.kind === 'doc') {
       requestAnnotationJump(sourceId, annotation, 'teaching', 'locate')
       openTab({ kind: 'teach', nodeId: sourceId })
+      onAfterOpenSource?.()
       return
     }
     if (source.kind === 'web' || source.kind === 'file') {
       const target = source.kind === 'web' ? 'web' : 'file'
       requestAnnotationJump(sourceId, annotation, target, 'locate')
-      if (canvasChannel.onOpenFileNode) canvasChannel.onOpenFileNode(sourceId)
-      else onToast(t('Cannot open source node'))
+      if (canvasChannel.onOpenFileNode) {
+        canvasChannel.onOpenFileNode(sourceId)
+        onAfterOpenSource?.()
+      } else onToast(t('Cannot open source node'))
       return
     }
     onToast(t('Opening this source type is not supported yet'))

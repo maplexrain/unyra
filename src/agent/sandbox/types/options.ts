@@ -127,6 +127,8 @@ export interface SandboxOptions {
     create: (payload: Record<string, unknown>) => AgentToolResult
     /** Read paper: an attemptId reads that one attempt; offset/limit pagination (default 30 questions per page) */
     read: (query?: string | { attemptId?: string; offset?: number; limit?: number }) => AgentToolResult
+    /** Read the goal-level question bank; optional tag/type/search filters and offset/limit pagination */
+    bank: (query?: Record<string, unknown>) => AgentToolResult
     grade: (payload: Record<string, unknown>) => AgentToolResult
     rotateSheet: (payload: Record<string, unknown>) => Promise<AgentToolResult> | AgentToolResult
     previewCrop: (payload: Record<string, unknown>) => Promise<AgentToolResult> | AgentToolResult

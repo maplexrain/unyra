@@ -1,6 +1,7 @@
 /** This file owns: objective-question grading and paper totals — which questions the system can grade locally, what they are graded as, and the paper's full score (subjective questions are always left to the Agent). */
 
 import type { Exam, ExamAnswer, ExamAttempt, ExamQuestion, ExamResultItem } from './types'
+import { optionTokenToContent } from './optionContent'
 
 /** Whether a question was answered (blank and 'answered but wrong' are two different things) */
 export function hasAnswerValue(answer: ExamAnswer | undefined): boolean {
@@ -37,33 +38,13 @@ export function normalizeFillAnswer(s: string): string {
 }
 
 /**
- * Option identifier/content normalization (fault-tolerant):
- * supports standard option ids (e.g. "A"), prefixes with option text (e.g. "A. preposition", "A、preposition", "A: preposition"), and the full option text (e.g. "preposition");
- * true/false questions accept a boolean or common yes/no expressions ("true" / "yes" / "correct", etc.).
+ * Option token normalization (fault-tolerant): resolves legacy option ids ("A", "A. content"),
+ * prefixed text and the option content itself to the canonical option **content**. Choice
+ * answers are compared by content, so shuffling the options never changes the right answer.
+ * True/false questions accept a boolean or common yes/no expressions ("true" / "yes" / …, etc.).
  */
 export function normalizeOptionToken(token: string, q: ExamQuestion): string {
-  const trimmed = token.trim()
-  if (!trimmed) return ''
-  if (q.type === 'truefalse') {
-    const lower = trimmed.toLowerCase()
-    if (['true', 't', 'yes', 'y', '1'].includes(lower)) return 'true'
-    if (['false', 'f', 'no', 'n', '0', 'x'].includes(lower)) return 'false'
-    return trimmed
-  }
-  const options = q.options ?? []
-  // 1. Exact match on option id (e.g. "A")
-  const byId = options.find((o) => o.id.toLowerCase() === trimmed.toLowerCase())
-  if (byId) return byId.id
-  // 2. Match a punctuation/space prefix (e.g. "A. preposition", "A、preposition", "A: preposition", "A preposition")
-  const m = trimmed.match(/^\s*([A-Za-z0-9]+)\s*[.)::\s]/)
-  if (m) {
-    const byPrefix = options.find((o) => o.id.toLowerCase() === m[1].toLowerCase())
-    if (byPrefix) return byPrefix.id
-  }
-  // 3. Match full option text (e.g. "preposition")
-  const byText = options.find((o) => norm(o.text) === norm(trimmed))
-  if (byText) return byText.id
-  return trimmed
+  return optionTokenToContent(token, q)
 }
 
 /** Objective grading of one question; returns null when it cannot be auto-graded */
@@ -77,12 +58,12 @@ export function gradeObjective(q: ExamQuestion, a: ExamAnswer | undefined): bool
       if (given.length !== 1 || expect.length !== 1) return false
       const g = normalizeOptionToken(given[0], q)
       const e = normalizeOptionToken(expect[0], q)
-      return g.toLowerCase() === e.toLowerCase()
+      return norm(g) === norm(e)
     }
     case 'multiple': {
       if (given.length !== expect.length) return false
-      const gNorm = given.map((x) => normalizeOptionToken(x, q).toLowerCase()).sort().join('\u0001')
-      const eNorm = expect.map((x) => normalizeOptionToken(x, q).toLowerCase()).sort().join('\u0001')
+      const gNorm = given.map((x) => norm(normalizeOptionToken(x, q))).sort().join('\u0001')
+      const eNorm = expect.map((x) => norm(normalizeOptionToken(x, q))).sort().join('\u0001')
       return gNorm === eNorm
     }
     case 'fill': {

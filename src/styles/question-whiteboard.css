@@ -1,0 +1,17 @@
+/* Full-screen question whiteboard opened from a question-bank card. */
+.topo-window.qb-whiteboard-window {
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  background: var(--color-card);
+}
+
+.qb-whiteboard-surface {
+  background-color: var(--color-card);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--color-ink-faint) 22%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+}

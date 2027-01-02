@@ -13,6 +13,7 @@ import type { VideoResource } from './media'
 import type { MemoryStore } from './memory'
 import type { WorkflowBook } from './workflow'
 import type { GoalKnowledgeItem } from './knowledge'
+import type { QuestionBankItem } from './questionBank'
 import type { MethodStore } from './node'
 import type { RelayStore } from './relay'
 import type { GoalRecord, NodeEdge, NodeRecord } from '../v4/types'
@@ -26,6 +27,8 @@ export interface LearnStore {
   edges: NodeEdge[]
   goals: GoalRecord[]
   knowledge?: Record<string, GoalKnowledgeItem[]>
+  /** Goal-level question bank: goalId → flat list of individual questions (see learn/questionBank). */
+  questionBank?: Record<string, QuestionBankItem[]>
   conversations: Conversation[]
   /** 数据中转站：goalId → (name → record)，目标内全 agent 共享（见 lib/relayStore） */
   relay: RelayStore

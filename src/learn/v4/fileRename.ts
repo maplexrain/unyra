@@ -154,6 +154,12 @@ export async function renameFileNodeInStore(
   store: LearnStore,
   nodeId: string,
   title: string,
+  options?: {
+    /** Explicit on-disk file name (keeps a suffix pattern other than the display title) */
+    fileName?: string
+    /** Explicit card/tab display title when it differs from the file name derived title */
+    displayTitle?: string
+  },
 ): Promise<RenameFileNodeResult> {
   const node = store.nodes[nodeId] as NodeRecord<'file'> | undefined
   if (!node || node.kind !== 'file') return { ok: false, error: 'This file node no longer exists' }
@@ -172,7 +178,9 @@ export async function renameFileNodeInStore(
   if (!oldAbs) return { ok: false, error: 'The file could not be located on disk' }
 
   const oldName = fileNameFromPath(url) || (oldAbs.split(/[\\/]/).pop() ?? '')
-  const desiredName = renameTitleToFileName(value, oldName)
+  const desiredName = options?.fileName
+    ? options.fileName.trim().replace(/[\\/]/g, '_')
+    : renameTitleToFileName(value, oldName)
   let newAbs = joinDir(oldAbs, desiredName)
   const willMove = normalizedPath(newAbs) !== normalizedPath(oldAbs)
   if (willMove) {
@@ -245,7 +253,9 @@ export async function renameFileNodeInStore(
   const viewer =
     node.data.viewer ??
     (/\.exam\.xml$/i.test(newName) ? 'exam' : /\.lesson\.xml$/i.test(newName) ? 'classroom' : undefined)
-  const newTitle = titleForRenamedFile(newName, viewer)
+  const newTitle =
+    options?.displayTitle?.trim() ||
+    titleForRenamedFile(newName, viewer)
 
   // All file cards pointing at the same real file swap url together; only the renamed card changes its title
   let state = getV4Graph(store)

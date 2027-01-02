@@ -39,11 +39,15 @@ export interface StructOverlayProps {
   open?: boolean
   /** Collapsing: play the exit animation first; the host does not unmount the DOM, only hides. */
   closing?: boolean
+  /** Embedded inside the unified workspace window: render the canvas only, without its own overlay shell. */
+  embedded?: boolean
+  /** Whether this tab is the visible one inside an embedded window (pauses canvas activity while hidden). */
+  active?: boolean
 }
 
 const noop = () => undefined
 
-export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose, open = true, closing = false }: StructOverlayProps) {
+export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose, open = true, closing = false, embedded = false, active = true }: StructOverlayProps) {
   /**
    * **New** nodes that peeked into this browse: the canvas records their uuids here, and the
    * overlay marks them read in bulk when it actually collapses. The NEW badge is not cleared
@@ -85,7 +89,7 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
   const { focusTarget, onFocusHandled } = useStructFocusTarget(goalId)
   // Clicking the dim area outside / Esc collapses (scroll, zoom do not — the overlay is a resident work surface; canvas wheel zoom must not close it);
   // Inside the panel, taps stopPropagation and will not close it themselves. When hidden, the listener callback becomes a noop to avoid accidental background triggers.
-  useDismissOn({ onClose: open ? onClose : noop, scroll: false, resize: false })
+  useDismissOn({ onClose: open && !embedded ? onClose : noop, scroll: false, resize: false })
   /**
    * Opening a tab always collapses the overlay first: the topology is a 'look then decide'
    * overlay; after clicking a node to open doc / video / classroom it should not keep covering
@@ -108,6 +112,27 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
   }
   const docsWithClose = closeFirst(docs)
   const channelWithClose = closeFirst(channel)
+  const content = (
+    <div className="relative min-h-0 flex-1">
+      <OutlineView
+        store={store}
+        goalId={goalId}
+        onChangeStructure={onChangeStructure}
+        docs={docsWithClose}
+        exams={exams}
+        onToast={onToast}
+        channel={channelWithClose}
+        focusTarget={open && active ? focusTarget : null}
+        onFocusHandled={onFocusHandled}
+        onNewNodeVisible={rememberVisibleNew}
+        active={open && active}
+      />
+    </div>
+  )
+
+  if (embedded) {
+    return <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden">{content}</div>
+  }
 
   return (
     <div
@@ -123,21 +148,7 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
         onContextMenu={(e) => e.stopPropagation()}
         className={'topo-window relative flex h-[85vh] w-[90vw] overflow-hidden ' + (closing ? 'moji-struct-out' : open ? 'moji-struct-in' : '')}
       >
-        <div className="relative min-h-0 flex-1">
-          <OutlineView
-            store={store}
-            goalId={goalId}
-            onChangeStructure={onChangeStructure}
-            docs={docsWithClose}
-            exams={exams}
-            onToast={onToast}
-            channel={channelWithClose}
-            focusTarget={open ? focusTarget : null}
-            onFocusHandled={onFocusHandled}
-            onNewNodeVisible={rememberVisibleNew}
-            active={open}
-          />
-        </div>
+        {content}
       </div>
     </div>
   )

@@ -13,11 +13,13 @@ import { resolveFileUrlRef } from '../pathAliases'
 import { userAbsPath } from '../../lib/storage'
 import { readLocalFile } from '../../lib/localFiles'
 import { parseExamXml } from '../exam/xml'
+import { normalizeExamQuestions } from '../exam/optionContent'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
 import { attemptNodesOf } from './attemptNodes'
-
-const PLACEHOLDER_TITLE = /^(untitled(\s|$)|new document|new classroom|new super\s*(document|doc)?)/i
+import { renameAttemptNodesForExam } from './attemptRename'
+import { isPlaceholderFileTitle } from './fileTitlePlaceholders'
+import { mergeExamQuestionsIntoBank } from '../questionBank'
 
 export interface ExamFileSyncOk {
   ok: true
@@ -69,11 +71,14 @@ export async function syncExamFileNode(store: LearnStore, nodeId: string): Promi
 
   // The answer record is a standalone HTML node under the paper node; paper data is no longer written back — here only the count feeds the summary
   const attempts = attemptNodesOf(store, node.id).length
-  const nextExam = { ...parsed.paper, attempts: [] }
+  const paperTitle = parsed.paper.title?.trim() || node.title.trim()
+  const fallbackTags = paperTitle ? [paperTitle] : []
+  const questions = normalizeExamQuestions(parsed.paper.questions, { fallbackTags })
+  const nextExam = { ...parsed.paper, questions, attempts: [] }
   const xmlTitle = parsed.paper.title?.trim()
   const shouldRename =
     Boolean(xmlTitle) &&
-    PLACEHOLDER_TITLE.test(node.title.trim()) &&
+    isPlaceholderFileTitle(node.title) &&
     xmlTitle !== node.title.trim()
   const metaOutdated =
     node.data.viewerMeta?.questions !== parsed.paper.questions.length ||
@@ -82,7 +87,13 @@ export async function syncExamFileNode(store: LearnStore, nodeId: string): Promi
     node.data.viewerMeta?.level !== parsed.paper.level ||
     node.data.viewerMeta?.minutes !== parsed.paper.minutes ||
     node.data.contentEmpty !== (parsed.paper.questions.length === 0)
-  if (samePaper(node.data.exam, nextExam) && !metaOutdated && !shouldRename) {
+  // Every paper written to disk contributes its individual questions to the goal's flat bank;
+  // already-known questions are skipped (and old entries get options / tags / content answers refreshed).
+  // Do this before the "nothing changed" early return so an older paper backfills the bank on its next sync.
+  const bank = mergeExamQuestionsIntoBank(store, node.goalId, questions, { tags: fallbackTags })
+  const bankChanged = bank.store !== store
+  const baseStore = bank.store
+  if (samePaper(node.data.exam, nextExam) && !metaOutdated && !shouldRename && !bankChanged) {
     return { ok: true, store, changed: false, questionCount: parsed.paper.questions.length }
   }
 
@@ -94,7 +105,7 @@ export async function syncExamFileNode(store: LearnStore, nodeId: string): Promi
     level: parsed.paper.level,
     minutes: parsed.paper.minutes,
   }
-  const written = updateNodeInStore(store, node.id, {
+  const written = updateNodeInStore(baseStore, node.id, {
     data: {
       viewer: 'exam',
       exam: nextExam,
@@ -121,6 +132,11 @@ export async function syncExamFileNode(store: LearnStore, nodeId: string): Promi
       renamed = true
       renamedUrl = r.url
       if (r.warnings?.length) warnings.push(...r.warnings)
+      // Attempt records created while the paper still had its placeholder name follow the
+      // settled paper title (node title, real file name and embedded HTML heading).
+      const attempts = await renameAttemptNodesForExam(nextStore, node.id, xmlTitle)
+      nextStore = attempts.store
+      if (attempts.warnings.length) warnings.push(...attempts.warnings)
     } else {
       // A failed rename must not count as "synced": the node still points at the old name, and next open reports a missing path
       warnings.push(`Paper was written, but renaming failed: ${r.error}`)

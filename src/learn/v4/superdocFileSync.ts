@@ -14,8 +14,7 @@ import { userAbsPath } from '../../lib/storage'
 import { readLocalFile } from '../../lib/localFiles'
 import { updateNodeInStore } from './storeOps'
 import { renameFileNodeInStore } from './fileRename'
-
-const PLACEHOLDER_TITLE = /^(untitled(\s|$)|new super\s*(document|doc)?)/i
+import { isPlaceholderFileTitle } from './fileTitlePlaceholders'
 
 function superdocFileNode(store: LearnStore, nodeId: string): NodeRecord<'file'> | null {
   const node = store.nodes[nodeId]
@@ -89,7 +88,8 @@ export async function syncSuperdocFileNode(
 
   const chars = contentCharsOfHtml(html)
   const htmlTitle = titleOfHtml(html)
-  const shouldRename = Boolean(htmlTitle) && PLACEHOLDER_TITLE.test(node.title.trim()) && htmlTitle !== node.title.trim()
+  const shouldRename =
+    Boolean(htmlTitle) && isPlaceholderFileTitle(node.title) && htmlTitle !== node.title.trim()
   const metaOutdated =
     node.data.viewerMeta?.chars !== chars ||
     node.data.contentEmpty !== (chars === 0) ||

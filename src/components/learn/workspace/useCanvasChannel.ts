@@ -279,7 +279,8 @@ export function useCanvasChannel({
                 : spec.content
           const made = await createGoalTextFile(s, goalId, spec.file, content, spec.mime)
           if ('error' in made) return { error: made.error }
-          title = made.fileName
+          // Structural files keep a human-readable card title (no extension); the real path row carries the suffix.
+          title = preset === 'superdoc' || preset === 'classroom' ? spec.title : made.fileName
           url = made.url
           if (preset === 'superdoc') {
             // An empty-shell body has only <head> + empty <body>; the whole HTML length must not be treated as content length

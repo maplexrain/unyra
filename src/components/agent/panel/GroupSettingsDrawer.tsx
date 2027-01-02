@@ -24,8 +24,10 @@ export interface GroupChatInfo {
   onAddMember?: (agentId: AgentProfileId) => void
   onRemoveMember?: (agentId: AgentProfileId) => void
   onDeleteGroup?: () => void
-  onToggleExplorer?: () => void
+  onToggleExplorer?: (goalId?: string) => void
   onOpenTopology?: (goalId: string) => void
+  onOpenQuestionBank?: (goalId: string) => void
+  onOpenGlossary?: (goalId: string) => void
   onToast?: (msg: string) => void
 }
 

@@ -59,8 +59,12 @@ export interface AgentSlotDeps {
   persistLayout?: boolean
   /** Create a new learning goal from the roster's create-goal button */
   onCreateGoal?: () => void
-  /** Toggle the global floating resource explorer from goal-bound group chats */
-  onToggleExplorer?: () => void
+  /** Open the unified workspace window on its resources tab from a goal-bound group chat */
+  onToggleExplorer?: (goalId?: string) => void
   /** Open the topology overlay for a goal-bound group chat's goal */
   onOpenTopology?: (goalId: string) => void
+  /** Open the goal's question bank window from a goal-bound group chat */
+  onOpenQuestionBank?: (goalId: string) => void
+  /** Open the goal's definitions window from a goal-bound group chat */
+  onOpenGlossary?: (goalId: string) => void
 }

@@ -212,9 +212,7 @@ export function GroupChatPanel({
   const user = activeUser()
   const userName = user ? displayName(user.profile, t('Unnamed user')) : t('Unnamed user')
   const toolbarGoalId = groupInfo?.goalId
-  const onToggleExplorer = toolbarGoalId ? groupInfo?.onToggleExplorer : undefined
-  const onOpenTopology =
-    toolbarGoalId && groupInfo?.onOpenTopology ? () => groupInfo.onOpenTopology?.(toolbarGoalId) : undefined
+  const onToggleExplorer = toolbarGoalId && groupInfo?.onToggleExplorer ? () => groupInfo.onToggleExplorer?.(toolbarGoalId) : undefined
   const [threadRootId, setThreadRootId] = useState<string | null>(null)
   const workingAgents = useMemo(() => agents.filter((a) => a.running), [agents])
   /** First-level group chat: replies in a comment thread (with threadRootId) do not reappear in the main list */
@@ -799,7 +797,9 @@ export function GroupChatPanel({
 
         <ChatSideToolbar
           onToggleExplorer={onToggleExplorer}
-          onOpenTopology={onOpenTopology}
+          onOpenTopology={toolbarGoalId && groupInfo?.onOpenTopology ? () => groupInfo.onOpenTopology?.(toolbarGoalId) : undefined}
+          onOpenQuestionBank={toolbarGoalId && groupInfo?.onOpenQuestionBank ? () => groupInfo.onOpenQuestionBank?.(toolbarGoalId) : undefined}
+          onOpenGlossary={toolbarGoalId && groupInfo?.onOpenGlossary ? () => groupInfo.onOpenGlossary?.(toolbarGoalId) : undefined}
           onOpenGroupSettings={groupInfo?.groupId ? () => requestOpenGroupSettings(groupInfo.groupId!) : undefined}
           follow={{ onClick: restoreFollow, unread, disabled: pinned }}
         />

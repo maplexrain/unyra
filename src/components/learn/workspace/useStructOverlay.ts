@@ -13,6 +13,8 @@ import type { LearnStore, TabRef } from '../../../learn/types'
 import { tabNodeId } from '../../../learn/tabs'
 import { nodeById } from '../../../learn/v4/view'
 import { t } from '../../../i18n'
+
+export { useGoalWindows } from './useGoalWindows'
 import { useDoubleCtrl } from '../../../lib/useDoubleCtrl'
 import { useShortcut } from '../../../lib/useShortcut'
 import { clearStructFocus, requestStructFocus } from './structFocusStore'

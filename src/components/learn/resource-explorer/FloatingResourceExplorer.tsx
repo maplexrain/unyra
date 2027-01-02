@@ -481,6 +481,8 @@ export interface FloatingResourceExplorerProps {
   /** Active tab entry (preview): used on single-click in the explorer, landing on a tab that can be displaced by the next preview */
   onPreviewTab?: (ref: TabRef) => void
   onToast?: (msg: string) => void
+  /** Rendered inside the unified workspace window: fills the tab body without its own floating frame. */
+  embedded?: boolean
 }
 
 export default function FloatingResourceExplorer({
@@ -495,6 +497,7 @@ export default function FloatingResourceExplorer({
   onOpenTab,
   onPreviewTab,
   onToast,
+  embedded = false,
 }: FloatingResourceExplorerProps) {
   const {
     width,
@@ -624,11 +627,17 @@ export default function FloatingResourceExplorer({
     <aside
       ref={panelRef}
       aria-label={t('File explorer')}
-      data-resource-explorer={closing ? 'closing' : 'expanded'}
-      style={panelStyle}
-      className="fixed z-40 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card/95 shadow-[0_18px_60px_rgba(31,27,23,0.24)] backdrop-blur"
+      data-resource-explorer={embedded ? 'embedded' : closing ? 'closing' : 'expanded'}
+      style={embedded ? undefined : panelStyle}
+      className={
+        embedded
+          ? 'relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-paper/30'
+          : 'fixed z-40 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card/95 shadow-[0_18px_60px_rgba(31,27,23,0.24)] backdrop-blur'
+      }
     >
       {/* Four edges */}
+      {!embedded && (
+        <>
       <div
         role="separator"
         aria-orientation="vertical"
@@ -690,7 +699,10 @@ export default function FloatingResourceExplorer({
           className={'absolute z-20 h-3 w-3 ' + cls}
         />
       ))}
+        </>
+      )}
 
+      {!embedded && (
       <header
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest('button')) return
@@ -720,6 +732,7 @@ export default function FloatingResourceExplorer({
           <ChevronLeft size={14} />
         </button>
       </header>
+      )}
 
       {/* Top: global goals */}
       <section className="flex min-h-0 flex-col border-b border-line/70" style={{ flex: '0 0 34%' }}>
@@ -885,7 +898,7 @@ export default function FloatingResourceExplorer({
             onMouseDown={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
             style={{ left: Math.min(goalMenu.x, vw - 150), top: Math.min(goalMenu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - 80) }}
-            className="fixed z-[70] min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)]"
+            className={'fixed min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)] ' + (embedded ? 'z-[90]' : 'z-[70]')}
           >
             <RevealMenuItem path={goalRevealPath(store, goalMenu.goalId)} onReveal={handleReveal} />
             <button
@@ -919,7 +932,7 @@ export default function FloatingResourceExplorer({
             onMouseDown={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
             style={{ left: Math.min(nodeMenu.x, vw - 150), top: Math.min(nodeMenu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - 80) }}
-            className="fixed z-[70] min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)]"
+            className={'fixed min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)] ' + (embedded ? 'z-[90]' : 'z-[70]')}
           >
             <RevealMenuItem
               path={store.nodes[nodeMenu.nodeId] ? nodeRevealPath(store, store.nodes[nodeMenu.nodeId]) : null}

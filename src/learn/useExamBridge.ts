@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { native } from '../lib/native'
 import type { Exam, ExamAnswer, ExamAttempt, ExamKind, ExamLevel, ExamMatchError, ExamQuestion } from './exam'
 import { examTotalPoints } from './exam'
+import { normalizeExamAnswer, normalizeExamQuestions } from './exam/optionContent'
 import { newAttempt, recordBlurEnd, recordBlurStart, recordInput } from './examRecords'
 import {
   abandonExamAttemptInStore,
@@ -102,6 +103,14 @@ export interface ExamBridgeApi {
 let reaped = false
 
 function shapeState(exam: Exam, attempt: ExamAttempt | undefined, notice?: string): ExamWindowState {
+  const fallbackTags = exam.title.trim() ? [exam.title.trim()] : []
+  const questions = normalizeExamQuestions(exam.questions, { fallbackTags })
+  const answers = attempt
+    ? attempt.answers.map((answer) => {
+        const q = questions.find((x) => x.id === answer.questionId)
+        return q ? normalizeExamAnswer(q, answer) : answer
+      })
+    : []
   return {
     phase: attempt ? 'running' : notice ? 'settled' : 'intro',
     examId: exam.id,
@@ -111,14 +120,14 @@ function shapeState(exam: Exam, attempt: ExamAttempt | undefined, notice?: strin
     level: exam.level,
     minutes: exam.minutes,
     totalPoints: examTotalPoints(exam),
-    questions: exam.questions,
+    questions,
     ...(attempt
       ? {
           attempt: {
             id: attempt.id,
             startedAt: attempt.startedAt,
             forceSubmit: attempt.forceSubmit,
-            answers: attempt.answers,
+            answers,
             ...(attempt.handwrittenImages ? { handwrittenImages: attempt.handwrittenImages } : {}),
             ...(attempt.matchErrors?.length ? { matchErrors: attempt.matchErrors } : {}),
           },

@@ -32,6 +32,18 @@ export type {
 export type { QuestionsParse } from './exam/parse'
 export { EXAM_SHAPE_HINT, OPEN_BOOK_BLANK, normalizeQuestions, parseQuestions, validateOpenBookQuestions } from './exam/parse'
 export { sanitizeExamSvg } from './exam/svg'
+export {
+  cleanTagList,
+  matchOptionContent,
+  normalizeAnswerValues,
+  normalizeContentText,
+  normalizeExamAnswer,
+  normalizeExamQuestion,
+  normalizeExamQuestions,
+  optionLetterOf,
+  optionStoredValue,
+  optionTokenToContent,
+} from './exam/optionContent'
 
 export {
   examTotalPoints,

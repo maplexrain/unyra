@@ -23,15 +23,35 @@ describe('客观题判分容错与归一化 (normalizeOptionToken & gradeObjecti
     ],
   }
 
-  it('normalizeOptionToken 支持标准 id、点/括号/冒号前缀与文本全文', () => {
-    expect(normalizeOptionToken('A', singleQ)).toBe('A')
-    expect(normalizeOptionToken('a', singleQ)).toBe('A')
-    expect(normalizeOptionToken('A. 介词', singleQ)).toBe('A')
-    expect(normalizeOptionToken('A) 介词', singleQ)).toBe('A')
-    expect(normalizeOptionToken('A: 介词', singleQ)).toBe('A')
-    expect(normalizeOptionToken('A 介词', singleQ)).toBe('A')
-    expect(normalizeOptionToken('介词', singleQ)).toBe('A')
-    expect(normalizeOptionToken('连词', singleQ)).toBe('B')
+  it('normalizeOptionToken 把标准 id、前缀与文本全文统一为选项内容', () => {
+    expect(normalizeOptionToken('A', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('a', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('A. 介词', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('A) 介词', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('A: 介词', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('A 介词', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('介词', singleQ)).toBe('介词')
+    expect(normalizeOptionToken('连词', singleQ)).toBe('连词')
+  })
+
+  it('选择题按选项内容判分：打乱选项顺序或旧字母答案都不会判错', () => {
+    const byContent: ExamQuestion = { ...singleQ, answer: ['介词'] }
+    expect(gradeObjective(byContent, { questionId: 'q1', value: ['介词'] })).toBe(true)
+    expect(gradeObjective(byContent, { questionId: 'q1', value: ['连词'] })).toBe(false)
+    // Options reordered (A/B labels now point at different contents): the stored content still grades true.
+    const shuffled: ExamQuestion = {
+      ...byContent,
+      options: [
+        { id: 'A', text: '连词' },
+        { id: 'B', text: '介词' },
+        { id: 'C', text: '副词' },
+        { id: 'D', text: '限定词' },
+      ],
+    }
+    expect(gradeObjective(shuffled, { questionId: 'q1', value: ['介词'] })).toBe(true)
+    expect(gradeObjective(shuffled, { questionId: 'q1', value: ['连词'] })).toBe(false)
+    // Legacy id answers are resolved against the question's current options.
+    expect(gradeObjective(shuffled, { questionId: 'q1', value: ['B'] })).toBe(true)
   })
 
   it('单选题支持容错匹配', () => {

@@ -123,6 +123,16 @@ export function OpenBookQuestionCard({
         )}
       </div>
 
+      {question.tags?.length ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1" data-question-tags>
+          {question.tags.map((tag) => (
+            <span key={tag} className="rounded bg-line/40 px-1.5 py-0.5 text-[10px] text-ink-soft">
+              #{tag}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       <div className="mt-2.5 text-[13px] leading-[2] text-ink-strong">
         {parts.map((part, i) => (
           <Fragment key={i}>

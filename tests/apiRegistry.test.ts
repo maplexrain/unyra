@@ -58,7 +58,7 @@ describe('注册表形状', () => {
     for (const name of [
       'node.list', 'node.search', 'node.get', 'node.create', 'node.createMany', 'node.update', 'node.delete', 'node.link', 'node.unlink', 'node.help',
       'node.groupAdd', 'node.groupRemove',
-      'exam.read', 'exam.grade', 'exam.explain',
+      'exam.read', 'exam.bank', 'exam.grade', 'exam.explain',
       'files.write',
       'userInfo.get', 'relay.put', 'relay.get', 'relay.list',
       'task.create', 'task.list', 'task.add', 'task.delete', 'task.update', 'task.submit',

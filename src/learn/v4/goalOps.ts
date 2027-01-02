@@ -135,6 +135,9 @@ export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore
     goals: store.goals.filter((g) => g.id !== goalId),
     ...(store.lastGroupChatId && boundGroupId === store.lastGroupChatId ? { lastGroupChatId: null } : {}),
     ...(structure === undefined ? { structure: undefined } : { structure }),
+    ...(store.questionBank
+      ? { questionBank: Object.fromEntries(Object.entries(store.questionBank).filter(([g]) => g !== goalId)) }
+      : {}),
     conversations: remaining,
     memory: store.memory
       ? {

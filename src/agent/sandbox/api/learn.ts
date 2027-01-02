@@ -45,6 +45,7 @@ export function installLearnModule(ctx: ApiModuleContext): void {
       )
     }, log)
     wrapApi(api, 'exam.grade', (args) => exam.grade(asRecord(args[0])), log)
+    wrapApi(api, 'exam.bank', (args) => exam.bank(args[0] && typeof args[0] === 'object' ? asRecord(args[0]) : undefined), log)
     wrapApi(api, 'exam.rotateSheet', (args) => exam.rotateSheet(asRecord(args[0])), log)
     wrapApi(api, 'exam.previewCrop', (args) => exam.previewCrop(asRecord(args[0])), log)
     wrapApi(api, 'exam.cropAnswer', (args) => exam.cropAnswer(asRecord(args[0])), log)

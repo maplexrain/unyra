@@ -8,12 +8,14 @@ import { ChatSideToolbar } from '../src/components/agent/panel/ChatSideToolbar'
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
 describe('ChatSideToolbar（消息列表外右侧悬浮胶囊工具条）', () => {
-  it('资源管理器 / 拓扑图 / 群聊设置 / 滚动到底部都在同一个胶囊按钮组内，并贴在消息列外侧', () => {
+  it('资源管理器 / 拓扑图 / 题库 / 释义 / 群聊设置 / 滚动到底部都在同一个胶囊按钮组内，并贴在消息列外侧', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     const onToggleExplorer = vi.fn()
     const onOpenTopology = vi.fn()
+    const onOpenQuestionBank = vi.fn()
+    const onOpenGlossary = vi.fn()
     const onOpenGroupSettings = vi.fn()
     const follow = vi.fn()
     act(() => {
@@ -21,6 +23,8 @@ describe('ChatSideToolbar（消息列表外右侧悬浮胶囊工具条）', () =
         createElement(ChatSideToolbar, {
           onToggleExplorer,
           onOpenTopology,
+          onOpenQuestionBank,
+          onOpenGlossary,
           onOpenGroupSettings,
           follow: { onClick: follow, unread: 3 },
         }),
@@ -36,21 +40,31 @@ describe('ChatSideToolbar（消息列表外右侧悬浮胶囊工具条）', () =
     const toolbar = host.querySelector<HTMLElement>('[data-chat-side-toolbar]')
     expect(toolbar).not.toBeNull()
     expect(toolbar?.className).toContain('rounded-full')
-    expect(toolbar?.querySelectorAll('button')).toHaveLength(4)
+    expect(toolbar?.querySelectorAll('button')).toHaveLength(6)
     const resources = toolbar!.querySelector<HTMLButtonElement>('[data-group-goal-action="resources"]')!
     const topology = toolbar!.querySelector<HTMLButtonElement>('[data-group-goal-action="topology"]')!
+    const questionBank = toolbar!.querySelector<HTMLButtonElement>('[data-group-goal-action="question-bank"]')!
+    const glossary = toolbar!.querySelector<HTMLButtonElement>('[data-group-goal-action="glossary"]')!
     const settings = toolbar!.querySelector<HTMLButtonElement>('[data-group-settings-button]')!
     const latest = toolbar!.querySelector<HTMLButtonElement>('[data-follow-latest]')!
     expect(resources).not.toBeNull()
     expect(topology).not.toBeNull()
+    expect(questionBank).not.toBeNull()
+    expect(glossary).not.toBeNull()
     expect(settings).not.toBeNull()
     expect(latest.querySelector('[data-unread-badge]')?.textContent).toBe('3')
-    // Group chat settings sits directly below the topology button.
-    expect(topology.nextElementSibling).toBe(settings)
+    // The question bank and glossary windows sit between topology and group chat settings.
+    expect(topology.nextElementSibling).toBe(questionBank)
+    expect(questionBank.nextElementSibling).toBe(glossary)
+    expect(glossary.nextElementSibling).toBe(settings)
     act(() => resources.click())
     expect(onToggleExplorer).toHaveBeenCalledTimes(1)
     act(() => topology.click())
     expect(onOpenTopology).toHaveBeenCalledTimes(1)
+    act(() => questionBank.click())
+    expect(onOpenQuestionBank).toHaveBeenCalledTimes(1)
+    act(() => glossary.click())
+    expect(onOpenGlossary).toHaveBeenCalledTimes(1)
     act(() => settings.click())
     expect(onOpenGroupSettings).toHaveBeenCalledTimes(1)
     act(() => latest.click())

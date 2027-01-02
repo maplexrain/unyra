@@ -2,6 +2,7 @@
 
 import type { ExamOption, ExamQuestion, ExamQuestionType } from './types'
 import { sanitizeExamSvg } from './svg'
+import { cleanTagList, matchOptionContent, normalizeContentText } from './optionContent'
 
 /* ---------- Exam input: recognize what can be recognized, and say clearly what it cannot ---------- */
 
@@ -21,9 +22,11 @@ export type QuestionsParse = { ok: true; questions: ExamQuestion[] } | { ok: fal
  */
 export const EXAM_SHAPE_HINT =
   '{ title:"Exam title", kind:"quiz"|"test"|"exam"|"openbook", level:"easy"|"medium"|"hard"|"extreme", ' +
-  'questions:[{ type:"single"|"multiple"|"truefalse"|"fill"|"short", stem:"question stem", ' +
-  'image:"<svg>…</svg>", options:[{ id:"A", text:"option text" }, { id:"B", text:"…" }], answer:["A"], rubric:"analysis", points:2 }] }' +
-  ' — true/false questions do not need options (fixed as True / False); answer is ["true"] or ["false"]; ' +
+  'questions:[{ type:"single"|"multiple"|"truefalse"|"fill"|"short", stem:"question stem", tags:["topic","knowledge point"], ' +
+  'image:"<svg>…</svg>", options:[{ id:"A", text:"option text" }, { id:"B", text:"…" }], answer:["option text"], rubric:"analysis", points:2 }] }' +
+  ' — every question should include 1–4 short topic tags in tags; ' +
+  'for single / multiple, answer lists the correct option text verbatim (an option letter is accepted on input and converted to its text; the stored answer is always option content); ' +
+  'true/false questions do not need options (fixed as True / False); answer is ["true"] or ["false"]; ' +
   'for fill / short, put the reference answer in answer (options optional); ' +
   'an open-book paper (kind:"openbook") accepts only fill questions, each stem contains exactly one ____ blank, ' +
   'and every answer is a verbatim contiguous snippet from the source material ' +
@@ -184,8 +187,9 @@ function parseOptions(
   const push = (id: string, text: string) => {
     const finalId = id && !used.has(id) ? id : nextId()
     used.add(finalId)
-    options.push({ id: finalId, text })
-    return finalId
+    const cleanText = text.trim()
+    options.push({ id: finalId, text: cleanText })
+    return cleanText
   }
 
   for (const item of items) {
@@ -210,25 +214,17 @@ function parseOptions(
   return { ok: true, options, correct }
 }
 
-/** Which option id an answer item maps to; null on mismatch (the caller gives the 'what to write' hint) */
+/** Which option content an answer item maps to; null on mismatch (the caller gives the 'what to write' hint) */
 function matchOption(token: string, type: ExamQuestionType, options: ExamOption[]): string | null {
-  const lower = token.toLowerCase()
-  if (type === 'truefalse') {
-    if (['true', 't', 'yes', 'y', '1', '正确', '对', '是', '√'].includes(lower)) return 'true'
-    if (['false', 'f', 'no', 'n', '0', 'x', '错误', '错', '否', '×'].includes(lower)) return 'false'
-    return null
-  }
-  const byId = options.find((o) => o.id.toLowerCase() === lower)
-  if (byId) return byId.id
-  // Answer written as the option original text is accepted too — easier to get right than an id, no reason not to accept
-  return options.find((o) => o.text === token)?.id ?? null
+  return matchOptionContent(token, type, options)
 }
 
 /**
  * Answer normalization. Accepts a string, string array, boolean (true/false
- * question), option original text, and a joined "A,B,C". **Numbers are not
- * accepted**: 0-based or 1-based cannot be distinguished, and a wrong guess grades the
- * user outright; better to have it change to answer:["A"].
+ * question), option original text, an option letter, and a joined "A,B,C". Choice
+ * answers are always returned as option **content** (the canonical stored form).
+ * **Numbers are not accepted**: 0-based or 1-based cannot be distinguished, and a
+ * wrong guess grades the user outright; better to have it change to answer:["option text"].
  */
 function parseAnswer(
   raw: unknown,
@@ -249,8 +245,8 @@ function parseAnswer(
       return {
         ok: false,
         message:
-          'answer contains number ' + item + ': cannot tell 0-based from 1-based; write option ids, e.g. answer:["' +
-          (options[0]?.id ?? 'A') + '"]',
+          'answer contains number ' + item + ': cannot tell 0-based from 1-based; write the option text, e.g. answer:[' +
+          JSON.stringify(options[0]?.text ?? 'option text') + ']',
       }
     }
     if (typeof item !== 'string') {
@@ -262,6 +258,21 @@ function parseAnswer(
       if (item.trim()) tokens.push(item.trim())
       continue
     }
+    // Option content itself may contain commas (sets, coordinates…): try the whole item as one answer first.
+    if (matchOption(item, type, options)) {
+      // Multiple-choice letter lists like "A、B" also look like the "A、content" prefixed form. When the
+      // whole item is not an exact option text/id and splitting yields several valid options, treat it as a list.
+      const exact = options.some(
+        (o) => normalizeContentText(o.text) === normalizeContentText(item) || normalizeContentText(o.id) === normalizeContentText(item),
+      )
+      const pieces = type === 'multiple' ? item.split(/[,，、;；/|]+/).map((piece) => piece.trim()).filter(Boolean) : []
+      if (!exact && pieces.length > 1 && pieces.every((piece) => matchOption(piece, type, options))) {
+        tokens.push(...pieces)
+        continue
+      }
+      tokens.push(item.trim())
+      continue
+    }
     for (const piece of item.split(/[,，、;；/|]+/)) {
       if (piece.trim()) tokens.push(piece.trim())
     }
@@ -270,8 +281,8 @@ function parseAnswer(
 
   const answer: string[] = []
   for (const token of tokens) {
-    const id = matchOption(token, type, options)
-    if (!id) {
+    const content = matchOption(token, type, options)
+    if (!content) {
       return {
         ok: false,
         message:
@@ -282,12 +293,12 @@ function parseAnswer(
               'their two options are fixed as True / False and shown that way in the UI. A complete true/false question looks like:' +
               '\n    { type: ' + JSON.stringify('truefalse') + ', stem: ' + JSON.stringify('A limit, if it exists, is unique') +
               ', answer: [' + JSON.stringify('true') + '], rubric: ' + JSON.stringify('analysis') + ', points: 1 }'
-            : 'answer item ' + JSON.stringify(token) + ' matches no option. This question\'s option ids are [' +
-              options.map((o) => o.id).join(', ') + ']; write the id, e.g. answer:["' +
-              (options[0]?.id ?? 'A') + '"]',
+            : 'answer item ' + JSON.stringify(token) + ' matches no option. This question\'s option texts are [' +
+              options.map((o) => JSON.stringify(o.text)).join(', ') + ']; write the option text verbatim, e.g. answer:[' +
+              JSON.stringify(options[0]?.text ?? 'option text') + ']',
       }
     }
-    if (!answer.includes(id)) answer.push(id)
+    if (!answer.includes(content)) answer.push(content)
   }
   return { ok: true, answer }
 }
@@ -387,8 +398,8 @@ function parseOneQuestion(
     return {
       ok: false,
       message:
-        'Missing answer: single/multiple/truefalse questions must provide an answer or the system cannot grade. Provide an array of option ids, e.g. answer:["' +
-        (options?.[0]?.id ?? 'A') + '"]',
+        'Missing answer: single/multiple/truefalse questions must provide an answer or the system cannot grade. Provide an array of option texts (for single/multiple), e.g. answer:[' +
+        JSON.stringify(options?.[0]?.text ?? 'option text') + ']',
     }
   }
   if (type === 'single' && answer.length !== 1) {
@@ -403,12 +414,14 @@ function parseOneQuestion(
 
   const points = typeof r.points === 'number' && r.points > 0 ? Math.round(r.points) : 1
   const rawId = r.id ?? r.number
+  const tags = cleanTagList(r.tags ?? r.tag ?? r.labels)
   const question: ExamQuestion = {
     id: rawId !== undefined && rawId !== null && String(rawId).trim() ? String(rawId).trim() : 'q' + no,
     type,
     stem,
     points,
   }
+  if (tags.length) question.tags = tags
   if (options) question.options = options
   if (answer.length) question.answer = answer
   const rubric = pickString(r, ['rubric', 'analysis', 'explanation', 'explain', 'comment', 'note'])
