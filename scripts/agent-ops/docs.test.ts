@@ -306,6 +306,8 @@ export async function apiNameTests() {
     // tests/agentStrategyBubble.test.tsx
     'agent.strategies': '',
     'agent.setStrategy': "{ role: { depth: 'balanced' } }, '探针：调一下策略'",
+    // Creator-role-only creation: the probe host stubs persistence so only the mounted name/arguments are checked
+    'agent.create': "{ name: '探针智能体', bio: '探针简介', rolePrompt: '你是探针智能体。' }",
     // Node claim (write lease): same host has no actor, so these answer the actionable refusal instead of
     // claiming; the read-back / blocking behavior is pinned in tests/nodeClaim.test.ts
     'node.claim': JSON.stringify(childId),
@@ -383,6 +385,7 @@ export async function apiNameTests() {
       // same serializable view shape, so the list check only proves the two names are mounted
       strategies: () => ({ role: [], work: [] }),
       setStrategy: (selection: unknown) => ({ ok: true, selection }),
+      create: (input: unknown) => ({ ok: true, agent: { id: 'probe-agent', name: (input as { name?: string })?.name ?? '' } }),
     },
     work: {
       list: () => [],

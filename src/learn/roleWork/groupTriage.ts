@@ -21,6 +21,7 @@ import { AiRequestError, chatCompleteWith } from '../../ai/client'
 import { activeLabel, globalContextWindow, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
 import { estimateUsage, type ChatMessage } from '../../ai/types'
 import type { AgentProfileId } from '../../agent/agentProfile'
+import { AGENT_CREATOR_ENABLED } from '../../agent/agentSchema'
 import type { ChannelMessage, GroupDelegationRecord } from '../../agent/types'
 import { t } from '../../i18n'
 
@@ -173,7 +174,9 @@ export function buildGroupTriageSystemPrompt(agents: GroupTriageAgent[]): string
     '- agentId must be one of the member ids listed above; never fabricate.',
     '- `reply` is required: exactly one natural sentence in the user\'s language that names the chosen agent and the concrete reason, e.g. "Choose Tutor: this message asks about the limits concept; the tutor handles the lecture and Q&A." It is shown to the user in the delegation panel; do not output a second sentence or Markdown.',
     '- Match by duties: read the member duty descriptions first, then the group chat history below; custom agents also participate by their own duties — do not force built-in role names only.',
-    '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes / general non-teaching requests (account, avatar, files, sending attachments, schedules) → tutor; exam creation / grading → examiner; classroom / experiments → designer.',
+    '- Teaching / Q&A / outlines / web research / browser operations / function-plot fixes / general non-teaching requests (account, avatar, files, sending attachments, schedules) → tutor; exam creation / grading → examiner; classroom / experiments → designer' +
+      (AGENT_CREATOR_ENABLED ? '; creating, designing, or customizing a new agent from a description → creator' : '') +
+      '.',
     '- Use the earlier group chat to judge the current context: if inside a task thread, prefer the owner of that task; resolve pronouns and follow-ups against that history.',
     '- If the user is just chatting, asking identity, or has no clear task, pick the member best suited to catch the message — do not force a domain task just to look reasonable.',
     '- When unsure, pick tutor (the teaching mainline coordinator).',

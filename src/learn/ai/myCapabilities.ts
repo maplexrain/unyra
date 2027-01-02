@@ -73,7 +73,11 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
 
   const ownGroups = plane.groups
     .filter((group) => group !== 'core')
-    .map((group) => '- ' + (GROUP_LABEL_EN[group] ?? '`' + group + '` — see `api.' + group + '.__help()`'))
+    .map((group) =>
+      role === 'creator' && group === 'agent'
+        ? '- registered agent roster + my own strategy + create a new external agent from a description (`api.agent.create`)'
+        : '- ' + (GROUP_LABEL_EN[group] ?? '`' + group + '` — see `api.' + group + '.__help()`'),
+    )
   const ownTops = plane.topLevel
     .filter((key) => key !== 'ask' && key !== 'wait' && key !== 'tiktok')
     .map((key) => '- ' + (ROLE_TOP_HUMAN[key] ?? '`api.' + key + '`'))
@@ -106,7 +110,8 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
     '- Write files, run commands, open browsers: all on work\'s domain surface.',
     '',
     '### One-sentence rule of thumb',
-    'A one-sentence answer (search, read nodes, check memory) I answer myself; "a thing" (edit a document, create an exam, build a page, run data) I dispatch work via `api.work.send` and carry the user\'s exact words over; the result returns automatically and I decide how to tell the user.',
+    'A one-sentence answer (search, read nodes, check memory) I answer myself; "a thing" (edit a document, create an exam, build a page, run data) I dispatch work via `api.work.send` and carry the user\'s exact words over; the result returns automatically and I decide how to tell the user.' +
+      (role === 'creator' ? ' Creating a custom agent from the user\'s description I also do directly with `api.agent.create`.' : ''),
   ]
     .filter((line) => line !== '')
     .join('\n')

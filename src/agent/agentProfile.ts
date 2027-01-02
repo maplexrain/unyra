@@ -160,11 +160,13 @@ export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
   tutor: 'TutorTurtle',
   examiner: 'QuizTurtle',
   designer: 'DesignTurtle',
+  creator: 'AgentCreator',
 }
 export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
   tutor: 'turtle-tutor',
   examiner: 'turtle-examiner',
   designer: 'turtle-designer',
+  creator: 'spark',
 }
 
 /** Built-in agent bio (shared by the read-only settings page, roster subtitle, and api.agent.list) */
@@ -172,6 +174,7 @@ export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   tutor: 'Lead instructor and coordinator of the learning thread: carries the learning goal, teaches, triages requests, dispatches to the right work (including schedules), then explains the delivery; web research, browser operation, and function plot repair are yours too.',
   examiner: 'Exam writing, grading, and wrong-answer explanations: schedules practice by goal progress and targets weak points with repeated practice.',
   designer: 'Video classrooms and super documents (super labs): turns abstract knowledge into continuously playable, observable courseware and experiments.',
+  creator: 'Agent creation: turns a natural-language description into a new agent with its own name, avatar, role prompt, and capability baseline.',
 }
 
 /** One built-in agent's effective bio: the legacy data's bio wins, otherwise the default bio */
@@ -236,6 +239,11 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
     // web / fetch fixed for everyone; classroom and lab domain capability still only in design / classroom
     topLevel: CORE_TOP_LEVEL_WEB,
   },
+  creator: {
+    // Agent creation: roster reads + api.agent.create are on the role layer; no content-authoring work is needed
+    groups: ['node', 'relay', 'userInfo', 'delivery', 'web'],
+    topLevel: CORE_TOP_LEVEL_WEB,
+  },
 }
 
 /**
@@ -266,6 +274,7 @@ export const AGENT_API_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: ROLE_API_PLANE,
   examiner: ROLE_API_PLANE,
   designer: ROLE_API_PLANE,
+  creator: ROLE_API_PLANE,
 }
 
 /**
@@ -330,6 +339,7 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
   tutor: workPlaneOfRole('tutor'),
   examiner: workPlaneOfRole('examiner'),
   designer: workPlaneOfRole('designer'),
+  creator: workPlaneOfRole('creator'),
 }
 
 /**
@@ -420,6 +430,7 @@ export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
   tutor: ['teach-node', 'outline', 'explain', 'browser-use', 'plot-fix', 'compact'],
   examiner: ['exam', 'exam-grade', 'file-content', 'compact'],
   designer: ['classroom', 'superlab', 'file-content', 'compact'],
+  creator: ['compact'],
 }
 
 /** The workflow authorization surface: builtin = voice fixed surface; registered = registry entry (null = all available) */

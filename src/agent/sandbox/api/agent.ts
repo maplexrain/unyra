@@ -1,6 +1,7 @@
 /**
  * agent group: the shared agent directory plus this agent's own strategy.
- * The host injects strategy ops only for the role layer (work does not carry agent identity).
+ * The host injects strategy ops only for the role layer (work does not carry agent identity),
+ * and injects `create` only for the built-in creator role.
  */
 import { wrapApi } from '../wrap'
 import type { AgentStrategySelection } from '../../../agent/strategy'
@@ -41,6 +42,14 @@ export function installAgentModule(ctx: ApiModuleContext): void {
         const description = typeof args[1] === 'string' ? args[1] : undefined
         return agent.setStrategy!(selection, description)
       },
+      log,
+    )
+  }
+  if (agent.create) {
+    wrapApi(
+      api,
+      'agent.create',
+      (args) => agent.create!(args[0]),
       log,
     )
   }

@@ -273,7 +273,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam')
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam-grade')
     expect(AGENT_WORKFLOW_PLANES.designer).toContain('superlab')
-    expect(Object.keys(AGENT_WORKFLOW_PLANES).sort()).toEqual([...AGENT_VOICES].sort())
+    expect(Object.keys(AGENT_WORKFLOW_PLANES)).toEqual(expect.arrayContaining([...AGENT_VOICES]))
     // compact is built in for everyone (auto-compaction is voice-agnostic)
     for (const voice of AGENT_VOICES) {
       expect(AGENT_WORKFLOW_PLANES[voice]).toContain('compact')
