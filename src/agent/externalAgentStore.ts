@@ -53,7 +53,7 @@ export function externalAgentProfileOf(agent: ExternalAgentConfig): AgentProfile
 
 /** Ids occupied by the built-in team and retired role ids are not allowed for external agents (legacy config may still hold researcher / fixer / dispatcher) */
 const RESERVED_IDS = new Set([
-  'tutor', 'examiner', 'designer',
+  'tutor', 'examiner', 'designer', 'creator',
   'dispatcher', 'researcher', 'fixer',
 ])
 
@@ -369,7 +369,21 @@ export async function hydrateExternalAgents(uid: string | null): Promise<void> {
   await refreshExternalAgents()
 }
 
-async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentConfig | null> {
+export interface CreateExternalAgentOptions {
+  /** One-line duty shown in the roster and api.agent.list */
+  bio?: string
+  /** Built-in avatar catalog id (e.g. `spark`) */
+  avatar?: string
+  /** Capability baseline reused by the new agent; defaults to tutor */
+  baseRole?: 'tutor' | 'examiner' | 'designer'
+  /** Exclusive prompts attached to the agent (e.g. the generated role prompt) */
+  prompts?: AgentProfile['prompts']
+}
+
+async function createExternalAgentOnce(
+  rawName: string,
+  options?: CreateExternalAgentOptions,
+): Promise<ExternalAgentConfig | null> {
   await mkdirUserPath(AGENTS_DIR)
   const base = safeAgentDirName(rawName)
   const existing = new Set((await listUserDir(AGENTS_DIR)).filter((e) => e.dir).map((e) => e.name.toLowerCase()))
@@ -383,7 +397,15 @@ async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentCo
 
   const now = Date.now()
   const stored = normalizeExternalAgentConfig(
-    { name: rawName.trim().slice(0, 80) || id, createdAt: now, updatedAt: now },
+    {
+      name: rawName.trim().slice(0, 80) || id,
+      ...(options?.bio?.trim() ? { bio: options.bio.trim().slice(0, 200) } : {}),
+      ...(options?.avatar?.trim() ? { avatar: options.avatar.trim() } : {}),
+      ...(options?.baseRole ? { baseRole: options.baseRole } : {}),
+      ...(options?.prompts?.length ? { prompts: options.prompts } : {}),
+      createdAt: now,
+      updatedAt: now,
+    },
     id,
   )
   const record = recordFromStored(id, stored)
@@ -403,8 +425,11 @@ async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentCo
  */
 let createTail: Promise<void> = Promise.resolve()
 
-export function createExternalAgent(rawName: string): Promise<ExternalAgentConfig | null> {
-  const run = createTail.then(() => createExternalAgentOnce(rawName))
+export function createExternalAgent(
+  rawName: string,
+  options?: CreateExternalAgentOptions,
+): Promise<ExternalAgentConfig | null> {
+  const run = createTail.then(() => createExternalAgentOnce(rawName, options))
   createTail = run.then(
     () => undefined,
     () => undefined,

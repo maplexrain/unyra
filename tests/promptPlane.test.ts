@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
-import { buildExaminerSystem, buildDesignerSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildExaminerSystem, buildDesignerSystem, buildCreatorSystem } from '../src/learn/ai/agentTeamSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import { AGENT_API_PLANES, FIXED_API_PLANE, type AgentProfileId, type AgentVoice } from '../src/agent/agentProfile'
@@ -17,6 +17,7 @@ const ROLE_SYSTEM: Record<AgentVoice, string> = {
   tutor: buildTeacherSystem(),
   examiner: buildExaminerSystem(),
   designer: buildDesignerSystem(),
+  creator: buildCreatorSystem(),
 }
 const build = (v: AgentVoice): string => ROLE_SYSTEM[v]
 

@@ -36,7 +36,7 @@ describe('api.agent.list', () => {
   })
 
   it('内置简介不是同一句套话，各自能看出分工', () => {
-    expect(new Set(Object.values(DEFAULT_AGENT_BIO)).size).toBe(AGENT_ROLE_IDS.length)
+    expect(new Set(AGENT_ROLE_IDS.map((id) => DEFAULT_AGENT_BIO[id])).size).toBe(AGENT_ROLE_IDS.length)
     expect(DEFAULT_AGENT_BIO.tutor).toContain('web research')
     expect(DEFAULT_AGENT_BIO.examiner).toContain('Exam writing')
   })
