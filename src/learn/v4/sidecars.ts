@@ -118,14 +118,34 @@ export async function readAgentConversations(
   for (const chat of loaded) {
     if (Array.isArray(chat?.conversations)) conversations.push(...chat.conversations)
   }
-  return conversations
+  // The same conversation can exist in two agent files after a role is hidden/renamed (e.g. an
+  // old creator sidecar plus a tutor sidecar written while creator was misclassified). Keep one
+  // copy per id — preferring the newest / richest — so a reload never grows the session list.
+  const byId = new Map<string, LearnStore['conversations'][number]>()
+  for (const conv of conversations) {
+    if (!conv || typeof conv.id !== 'string' || !conv.id) continue
+    const prev = byId.get(conv.id)
+    if (
+      !prev ||
+      (conv.updatedAt ?? 0) > (prev.updatedAt ?? 0) ||
+      ((conv.updatedAt ?? 0) === (prev.updatedAt ?? 0) && (conv.messages?.length ?? 0) > (prev.messages?.length ?? 0))
+    ) {
+      byId.set(conv.id, conv)
+    }
+  }
+  return [...byId.values()]
 }
 
 /** Merge conversations into the store, deduped by id */
 export function mergeConversations(store: LearnStore, conversations: LearnStore['conversations'] | undefined): LearnStore {
   if (!conversations?.length) return store
   const known = new Set(store.conversations.map((c) => c.id))
-  const add = conversations.filter((c) => !known.has(c.id))
+  const add: LearnStore['conversations'] = []
+  for (const conv of conversations) {
+    if (!conv?.id || known.has(conv.id)) continue
+    known.add(conv.id)
+    add.push(conv)
+  }
   return add.length ? { ...store, conversations: [...store.conversations, ...add] } : store
 }
 

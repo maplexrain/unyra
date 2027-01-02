@@ -25,6 +25,8 @@ import type { LearnStore } from '../types'
 function normalizeVoice(v: string | undefined): AgentProfileId | null {
   if (!v) return null
   if ((AGENT_VOICES as readonly string[]).includes(v)) return v as AgentVoice
+  // Hidden creator conversations still belong to creator — never let the tutor fallback claim them.
+  if (v === 'creator') return 'creator'
   return LEGACY_VOICE_ALIAS[v] ?? null
 }
 
@@ -80,18 +82,31 @@ function byRecent(a: Conversation, b: Conversation): number {
   return (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (b.createdAt ?? 0) - (a.createdAt ?? 0)
 }
 
+function uniqueConversationsById(list: Conversation[]): Conversation[] {
+  const seen = new Set<string>()
+  return list.filter((c) => {
+    if (seen.has(c.id)) return false
+    seen.add(c.id)
+    return true
+  })
+}
+
 /** All conversations owned by one Agent, newest first. */
 export function agentConversations(store: LearnStore, agentId: AgentProfileId): Conversation[] {
-  return store.conversations
-    .filter((c) => !isRetiredVoiceConversation(c) && roleOfConversation(c) === agentId)
-    .sort(byRecent)
+  return uniqueConversationsById(
+    store.conversations
+      .filter((c) => !isRetiredVoiceConversation(c) && roleOfConversation(c) === agentId)
+      .sort(byRecent),
+  )
 }
 
 /** Existing sessions for a role under a goal (newest first). Kept for goal-scoped callers. */
 export function roleConversationsOfGoal(store: LearnStore, goalId: string, role: AgentProfileId): Conversation[] {
-  return store.conversations
-    .filter((c) => c.goalId === goalId && !isRetiredVoiceConversation(c) && roleOfConversation(c) === role)
-    .sort(byRecent)
+  return uniqueConversationsById(
+    store.conversations
+      .filter((c) => c.goalId === goalId && !isRetiredVoiceConversation(c) && roleOfConversation(c) === role)
+      .sort(byRecent),
+  )
 }
 
 /** The unique group conversation for an agent in a group, if present. */
